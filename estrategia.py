@@ -266,8 +266,12 @@ def chance_pelo_menos_um(jogos, cfg, sorteios):
     return ganhou / len(sorteios)
 
 
-def avaliar_bolao(jogos, cfg, modelo=None):
-    """Números para o resumo do bolão, comparando com jogos feitos ao acaso."""
+def avaliar_bolao(jogos, cfg, modelo=None, acumulos=None):
+    """Números para o resumo do bolão, comparando com jogos feitos ao acaso.
+
+    acumulos: resultado de estudo_acumulos(); com ele, calcula a chance de levar
+    o prêmio principal sozinho.
+    """
     rng = secrets.SystemRandom()
     nums = list(numeros_de(cfg))
     n, total = len(jogos), len(nums)
@@ -296,7 +300,103 @@ def avaliar_bolao(jogos, cfg, modelo=None):
     }
     if modelo is not None and modelo.pesos:
         r["premio_medio"] = sum(modelo.premio_relativo(j) for j in jogos) / len(jogos)
+        if acumulos and jogos:
+            lam = acumulos["ganhadores_por_concurso"]
+            r["sozinho"] = sum(math.exp(-lam * modelo.divisao(j)) for j in jogos) / len(jogos)
+            r["sozinho_comum"] = math.exp(-lam)
     return r
+
+
+# ---------- acúmulos ----------
+
+def concursos_normais(resultados, premios, cfg):
+    """[(concurso, dezenas, ganhadores do prêmio principal)], sem concursos especiais.
+
+    Especial (Mega da Virada, Quina de São João, Lotofácil da Independência) =
+    arrecadação 3x maior que a dos concursos vizinhos: regras e volume próprios.
+    """
+    principal = str(cfg["sorteio"])
+    linhas = []
+    for n in sorted(resultados):
+        p = premios.get(n) or {}
+        f, arrec = p.get("faixas", {}), p.get("arrecadado")
+        if principal in f and arrec:
+            linhas.append((n, resultados[n], f[principal][0], arrec))
+    arrecs = [l[3] for l in linhas]
+    normais = []
+    for i, (n, dz, ganh, arrec) in enumerate(linhas):
+        viz = sorted(arrecs[max(0, i - 15):i + 16])
+        if arrec <= 3 * viz[len(viz) // 2]:
+            normais.append((n, dz, ganh))
+    return normais
+
+
+def estudo_acumulos(resultados, premios, cfg, recentes=300):
+    """Quanto o prêmio principal acumula e quais números aparecem nos acúmulos."""
+    normais = concursos_normais(resultados, premios, cfg)
+    if len(normais) < 100:
+        return None
+    acum = [g == 0 for _, _, g in normais]
+    seguidos = maior = 0
+    for a in acum:
+        seguidos = seguidos + 1 if a else 0
+        maior = max(maior, seguidos)
+    atual = 0
+    for a in reversed(acum):
+        if not a:
+            break
+        atual += 1
+    por_numero = {}
+    for d in numeros_de(cfg):
+        v = [a for (_, dz, _), a in zip(normais, acum) if d in dz]
+        por_numero[d] = sum(v) / len(v) if v else 0.0
+    ult = normais[-recentes:]
+    return {
+        "concursos": len(normais),
+        "taxa": sum(acum) / len(acum),
+        "taxa_recente": sum(g == 0 for _, _, g in ult) / len(ult),
+        "maior_sequencia": maior,
+        "acumulado_ha": atual,  # concursos normais seguidos sem ganhador, até o último
+        "ganhadores_por_concurso": sum(g for _, _, g in ult) / len(ult),
+        "por_numero": por_numero,
+    }
+
+
+def nome_principal(cfg):
+    """'a sena', 'a quina', 'os 15 pontos'."""
+    nome = cfg["faixas"][cfg["sorteio"]]
+    return f"os {nome}" if nome.endswith("pontos") else f"a {nome.lower()}"
+
+
+def texto_acumulos(estudo, cfg, quantos=10):
+    if not estudo:
+        return "Ainda não há dados de prêmios suficientes para esta loteria."
+    principal = nome_principal(cfg)
+    o = sorted(estudo["por_numero"], key=lambda d: -estudo["por_numero"][d])
+
+    def fmt(lista):
+        return "\n".join(f"  {d:02d}: acumulou em {estudo['por_numero'][d]:.0%} dos sorteios em que saiu"
+                         for d in lista)
+
+    atual = estudo["acumulado_ha"]
+    situacao = (f"Está acumulada há {atual} concurso{'s' if atual != 1 else ''}."
+                if atual else "Saiu ganhador no último concurso normal.")
+    taxas = estudo["por_numero"].values()
+    if max(taxas) - min(taxas) < 0.06:
+        # diferença do tamanho da variação normal (caso da Lotofácil)
+        rotulo_mais, rotulo_menos = "MAIS ACUMULAM", "MENOS ACUMULAM"
+        nota = ("Aqui a diferença entre números é pequena, do tamanho da variação normal: "
+                "o efeito só aparece olhando o jogo inteiro (ver docs/METODOLOGIA.md).")
+    else:
+        rotulo_mais = "MAIS ACUMULAM (números pouco apostados: quando saem, pouca gente acerta)"
+        rotulo_menos = "MENOS ACUMULAM (números muito apostados: quando saem, mais gente acerta)"
+        nota = ("Acumular não é sorte do número: mostra quantas pessoas apostaram nele. "
+                "Detalhes em docs/METODOLOGIA.md.")
+    return (f"Ninguém acertou {principal} em {estudo['taxa']:.0%} dos {estudo['concursos']} "
+            f"concursos normais ({estudo['taxa_recente']:.0%} nos últimos 300).\n"
+            f"Maior sequência de acúmulos: {estudo['maior_sequencia']} concursos. {situacao}\n\n"
+            f"{rotulo_mais}:\n{fmt(o[:quantos])}\n\n"
+            f"{rotulo_menos}:\n{fmt(o[-quantos:][::-1])}\n\n{nota}")
 
 
 # ---------- histórico e chances ----------

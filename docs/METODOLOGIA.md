@@ -91,8 +91,11 @@ números todo mundo acaba marcando quase os mesmos números.
 
 ### Resultado no bolão
 
-Bolão de 10 jogos com "evitar números populares" e "espalhar" ligados: se ganhar,
-o prêmio esperado é **~1,5x** o de um jogo comum na Mega-Sena e **~1,25x** na Quina.
+Bolão de 10 jogos com "evitar números populares" e "espalhar" ligados: nas faixas
+com muitos ganhadores (quadra e quina da Mega, terno e quadra da Quina), o prêmio
+esperado por ganhador é **~1,5x** o de um jogo comum na Mega-Sena e **~1,25x** na
+Quina. No prêmio principal, onde quase sempre há 0 ou 1 ganhador, o efeito aparece
+de outro jeito: mais chance de levar sozinho (ver seção 6).
 
 ## 4. Espalhar os jogos do bolão
 
@@ -128,10 +131,91 @@ Em média, os prêmios menores devolvem 10% a 30% do valor apostado, conforme a
 loteria. O restante é a chance do prêmio principal. O programa trata loteria como
 diversão, não como investimento.
 
-## 6. Limitações
+## 6. Estudo dos acúmulos (dados até o concurso de 03/12/2026)
 
-- A popularidade é medida nas faixas menores (quadra, duque, 11 pontos) e usada
-  como estimativa para o prêmio principal.
+"Acumulou" = ninguém acertou o prêmio principal (sena, quina ou 15 pontos).
+Concursos especiais (Mega da Virada, Quina de São João, Lotofácil da
+Independência) ficam de fora, porque têm regras e volume de apostas próprios.
+
+### Quanto acumula
+
+| Loteria | Concursos normais | Acumulou (todos) | Acumulou (últimos 300) | Maior sequência |
+|---|---|---|---|---|
+| Mega-Sena | 1.975 | 79% | 86% | 22 seguidos |
+| Quina | 5.105 | 78% | 88% | 28 seguidos |
+| Lotofácil | 3.399 | 14% | 26% | 4 seguidos |
+
+### Quais sorteios acumulam
+
+Se o público aposta mais em certos números, um sorteio com esses números tem mais
+gente acertando e acumula menos. Os dados confirmam:
+
+| Números até 31 no sorteio | Mega-Sena acumulou | Quina acumulou |
+|---|---|---|
+| 0 | 69% (16 sorteios) | 81% |
+| 1 | 87% | 82% |
+| 2 | 86% | 78% |
+| 3 | 79% | 74% |
+| 4 | 77% | 72% |
+| 5 | 72% | 35% (31 sorteios) |
+| 6 | **48%** (33 sorteios) | — |
+
+**Os números que mais acumulam** são os menos apostados, e vice-versa:
+
+| | Mais acumulam | Menos acumulam |
+|---|---|---|
+| Mega-Sena | 41, 52, 50, 47, 44 (85–86%) | 01, 12, 13, 08, 25 (71–74%) |
+| Quina | 70, 42, 41, 71, 61 (83–87%) | 10, 07, 04, 13, 05 (69–73%) |
+
+Na Lotofácil a diferença entre números isolados (12% a 16%) é do tamanho da
+variação normal, mas o efeito aparece quando se olha o jogo inteiro (abaixo).
+
+### Teste rigoroso
+
+Para não confundir com mudanças de época (preço da aposta, número de apostadores),
+os sorteios foram comparados **dentro de blocos de 100 concursos**, e a popularidade
+de cada sorteio foi medida por um modelo treinado em **outros** concursos
+(validação cruzada: concursos pares avaliam os ímpares e vice-versa).
+
+| Loteria | Sorteios pouco apostados acumularam | Muito apostados | Diferença | Correlação por número |
+|---|---|---|---|---|
+| Mega-Sena | 83,1% | 75,6% | +7,5 pp (4,1 erros-padrão) | −0,68 |
+| Quina | 82,2% | 73,6% | +8,7 pp (7,5 erros-padrão) | −0,68 |
+| Lotofácil | 16,3% | 11,1% | +5,2 pp (4,4 erros-padrão) | −0,49 |
+
+Por quintil de popularidade (do menos ao mais apostado), a Mega-Sena acumulou
+86%, 83%, 81%, 78% e 70%; a Quina, 83%, 81%, 80%, 76% e 70%.
+
+**Conclusão:** acúmulo não é sorte do número. Ele mede quantas pessoas apostaram
+nos números sorteados. Um modelo feito só com as faixas menores previu quais
+sorteios do prêmio principal acumulariam, o que confirma o modelo de popularidade
+por um caminho independente.
+
+### O que isso significa se o bolão ganhar o prêmio principal
+
+Nos últimos 300 concursos houve, em média, 0,15 ganhador da sena por concurso na
+Mega-Sena, 0,14 da quina na Quina e cerca de 2 dos 15 pontos na Lotofácil. Supondo
+os outros ganhadores como um processo de Poisson ajustado pela popularidade do jogo:
+
+| Se o bolão acertar o prêmio principal | Leva sozinho | Fatia média do prêmio |
+|---|---|---|
+| Mega-Sena, jogo só com datas (1 a 31) | 80% | 89,5% |
+| Mega-Sena, jogo ao acaso | 86% | 92,8% |
+| **Mega-Sena, jogo gerado pelo programa** | **90%** | **95,0%** |
+| Quina, jogo só com datas | 84% | 91,7% |
+| Quina, jogo ao acaso | 87% | 93,4% |
+| **Quina, jogo gerado pelo programa** | **90%** | **94,7%** |
+| Lotofácil, ao acaso × programa | 14% × 15% | 43% × 45% |
+
+Leitura honesta: no prêmio principal da Mega e da Quina quase ninguém divide, então
+o ganho do programa é ter **mais chance de levar sozinho** (90% contra 80% de quem
+joga datas), e não um prêmio 1,5x maior. O "1,5x" vale para as faixas com milhares
+de ganhadores, como a quadra.
+
+## 7. Limitações
+
+- A popularidade é medida nas faixas menores (quadra, duque, 11 pontos). O estudo
+  dos acúmulos (seção 6) confirma que ela também vale para o prêmio principal.
 - As preferências do público mudam com o tempo, por isso o modelo usa só os
   concursos recentes e é recalculado a cada atualização.
 - As chances seguem a tabela da Caixa, que arredonda para o inteiro mais próximo.

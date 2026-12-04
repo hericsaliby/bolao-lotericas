@@ -94,6 +94,48 @@ class TestGeracao(unittest.TestCase):
         self.assertNotIn("nunca", texto)
 
 
+class TestAcumulos(unittest.TestCase):
+    """Sorteios com números populares têm mais ganhadores e acumulam menos."""
+
+    def dados(self):
+        rng = random.Random(7)
+        resultados, premios = {}, {}
+        for n in range(1, 1500):
+            dz = sorted(rng.sample(range(1, 61), 6))
+            populares = sum(d <= 10 for d in dz)
+            sena = 1 if rng.random() < 0.05 * (2.5 ** populares) else 0
+            quadra = int(5000 * (1.3 ** populares) * rng.uniform(0.9, 1.1))
+            arrec = 1e8 * (5 if n == 700 else 1)  # 700 = concurso especial
+            resultados[n] = dz
+            premios[n] = {"arrecadado": arrec,
+                          "faixas": {"6": [sena, 1e6], "4": [quadra, 900.0]}}
+        return resultados, premios
+
+    def test_estudo(self):
+        resultados, premios = self.dados()
+        estudo = E.estudo_acumulos(resultados, premios, MEGA)
+        self.assertEqual(estudo["concursos"], 1498)  # o especial fica de fora
+        self.assertGreater(estudo["taxa"], 0.5)
+        # números populares (1..10) acumulam menos que os outros
+        pop = sum(estudo["por_numero"][d] for d in range(1, 11)) / 10
+        resto = sum(estudo["por_numero"][d] for d in range(11, 61)) / 50
+        self.assertLess(pop, resto)
+        self.assertIn("MAIS ACUMULAM", E.texto_acumulos(estudo, MEGA))
+
+    def test_chance_de_levar_sozinho(self):
+        resultados, premios = self.dados()
+        modelo = E.ModeloPopularidade(resultados, premios, MEGA)
+        estudo = E.estudo_acumulos(resultados, premios, MEGA)
+        raro = E.avaliar_bolao([[41, 45, 50, 52, 55, 58]], MEGA, modelo, estudo)
+        popular = E.avaliar_bolao([[1, 2, 3, 4, 5, 6]], MEGA, modelo, estudo)
+        self.assertGreater(raro["sozinho"], popular["sozinho"])
+        self.assertTrue(0 < popular["sozinho"] < 1)
+
+    def test_nome_principal(self):
+        self.assertEqual(E.nome_principal(MEGA), "a sena")
+        self.assertEqual(E.nome_principal(LOTOFACIL), "os 15 pontos")
+
+
 class TestModeloPopularidade(unittest.TestCase):
     """Com dados simulados em que 1..10 são 'populares', o modelo tem que achá-los."""
 

@@ -6,7 +6,7 @@
 ![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
 
 App desktop que usa os **dados públicos da Caixa** para montar o bolão do escritório:
-a mesma chance de ganhar, mas **prêmio até 2x maior quando ganhar**, conferência
+a mesma chance de ganhar, mas **menos gente dividindo o prêmio quando ganhar**, conferência
 automática dos resultados e nada de jogo repetido.
 
 ![Tela principal](docs/img/tela-principal.png)
@@ -28,8 +28,11 @@ ganhadores. Analisando 17 mil concursos da Caixa:
   31 tiveram **1,69x** mais ganhadores que o normal; sorteios sem nenhum, **0,71x**.
 - **Um modelo estatístico** estima o quanto cada número é apostado. Validado em 300
   concursos que ele não viu: correlação de **0,84** na Mega-Sena e **0,96** na Quina.
-- **Resultado:** os jogos gerados rendem em média **~1,5x** o prêmio de um jogo comum
-  na Mega-Sena e **~1,25x** na Quina, sem perder chance.
+- **Resultado:** nas faixas com muitos ganhadores (quadra, quina), os jogos gerados
+  rendem em média **~1,5x** o prêmio de um jogo comum na Mega-Sena e **~1,25x** na Quina.
+- **Estudo dos acúmulos:** sorteios com números pouco apostados acumulam mais
+  (Mega-Sena: 83% contra 76%). Se o bolão acertar a sena com um jogo do programa, a
+  chance de levar sozinho é de **90%**, contra 80% de quem joga só datas.
 - **"Números quentes" não funcionam:** num backtest com 2.972 concursos, a vantagem
   aparente some nos dados recentes. O programa diz isso claramente.
 
@@ -75,7 +78,7 @@ flowchart LR
 - **Estatística:** regressão aditiva com regularização para separar o "peso" de cada
   número, validação fora da amostra, backtest de estratégias e simulação de Monte
   Carlo com teste de significância antes de mostrar qualquer diferença.
-- **Engenharia:** módulos separados por responsabilidade, 27 testes automáticos
+- **Engenharia:** módulos separados por responsabilidade, 31 testes automáticos
   rodando no GitHub Actions a cada envio, `.exe` com PyInstaller e aviso automático de
   versão nova.
 - **Produto:** feito para colegas não técnicos. Linguagem simples, explicação de

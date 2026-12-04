@@ -37,6 +37,11 @@ FORCA_EFEITO = {
     "lotofacil": "pequeno: diferença de ~15% no número de ganhadores",
 }
 
+# Faixas abaixo do prêmio principal em que o prêmio é dividido entre os ganhadores
+# (na Lotofácil, 11 a 13 pontos têm valor fixo e não dividem)
+FAIXAS_DIVIDIDAS = {"megasena": "quina e quadra", "quina": "quadra, terno e duque",
+                    "lotofacil": "14 pontos"}
+
 
 def reais(valor):
     if valor is None:
@@ -556,7 +561,8 @@ class App(tk.Tk):
                     raise ValueError("Com esses números fixos não sobrou nenhum jogo novo "
                                      "(todos já foram gerados ou sorteados). "
                                      "Tire um ou mais números de \"Meus números\".")
-                avaliacao = E.avaliar_bolao(jogos, MODOS[m], modelo)
+                acumulos = E.estudo_acumulos(resultados, premios, MODOS[m])
+                avaliacao = E.avaliar_bolao(jogos, MODOS[m], modelo, acumulos)
                 self.after(0, lambda: self._mostrar_jogos(m, jogos, estilo, modelo, avaliacao,
                                                           fixos, qtd))
             except Exception as e:
@@ -625,9 +631,13 @@ class App(tk.Tk):
         p.append((f"  Chance de pelo menos um prêmio ({av['faixa']} ou mais): "
                   f"{E.porcentagem(av['chance'])}  ({comp})\n",
                   "bom" if av["diferenca_real"] and av["chance"] > av["chance_acaso"] else None))
+        if "sozinho" in av:
+            p.append((f"  Se acertar {E.nome_principal(cfg)}: chance de levar sozinho "
+                      f"~{av['sozinho']:.0%}  (jogo comum: ~{av['sozinho_comum']:.0%})\n",
+                      "bom" if av["sozinho"] > av["sozinho_comum"] + 0.005 else None))
         if "premio_medio" in av:
-            p.append((f"  Se ganhar, prêmio em média ~{vezes(av['premio_medio'])} o normal "
-                      f"(menos gente para dividir)\n",
+            p.append((f"  Faixas divididas ({FAIXAS_DIVIDIDAS[m]}): prêmio em média "
+                      f"~{vezes(av['premio_medio'])} o normal (menos gente para dividir)\n",
                       "bom" if av["premio_medio"] >= 1.05 else None))
             p.append((f"  Efeito nesta loteria: {FORCA_EFEITO[m]}\n", None))
         p.append(("\n✔ Nenhum desses jogos já foi sorteado.\n"
@@ -733,9 +743,12 @@ class App(tk.Tk):
         self.modelos[m] = modelo
         self.ultimos = []
         self._escrever([
-            (f"{cfg['nome']} — números quentes, frios e populares\n\n", "titulo"),
+            (f"{cfg['nome']} — números populares, acúmulos, quentes e frios\n\n", "titulo"),
             ("O QUE O PÚBLICO MAIS APOSTA (isso muda o prêmio, não a chance)\n", "titulo"),
             (E.texto_populares(modelo) + "\n\n", None),
+            ("ACÚMULOS (quando ninguém acerta o prêmio principal)\n", "titulo"),
+            (E.texto_acumulos(E.estudo_acumulos(self.resultados[m], self.premios[m], cfg),
+                              cfg) + "\n\n", None),
             ("O QUE MAIS SAIU NOS ÚLTIMOS CONCURSOS (curiosidade, não previsão)\n", "titulo"),
             (E.texto_quentes_frios(self.resultados[m], cfg) + "\n\n", None),
             ("Cada sorteio é independente: um número quente não tem mais chance de sair.\n"
