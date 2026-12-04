@@ -742,13 +742,20 @@ class App(tk.Tk):
                                                              self.premios[m], cfg)
         self.modelos[m] = modelo
         self.ultimos = []
+        acumulos = E.estudo_acumulos(self.resultados[m], self.premios[m], cfg)
+        ultimo = E.estudo_ultimo_acumulo(self.resultados[m], self.premios[m], cfg, modelo, acumulos)
+        info = self.proximos.get(m) or {}
+        data_ultimo = (info.get("data_ultimo")
+                       if ultimo and info.get("ultimo") == ultimo["concurso"] else None)
         self._escrever([
             (f"{cfg['nome']} — números populares, acúmulos, quentes e frios\n\n", "titulo"),
             ("O QUE O PÚBLICO MAIS APOSTA (isso muda o prêmio, não a chance)\n", "titulo"),
             (E.texto_populares(modelo) + "\n\n", None),
             ("ACÚMULOS (quando ninguém acerta o prêmio principal)\n", "titulo"),
-            (E.texto_acumulos(E.estudo_acumulos(self.resultados[m], self.premios[m], cfg),
-                              cfg) + "\n\n", None),
+            (E.texto_acumulos(acumulos, cfg) + "\n\n", None),
+            ("ÚLTIMO ACÚMULO: POR QUE NINGUÉM GANHOU\n", "titulo"),
+            (E.texto_ultimo_acumulo(ultimo, cfg, data_ultimo, E.repeticao_apos_acumulo(
+                self.resultados[m], self.premios[m], cfg)) + "\n\n", None),
             ("O QUE MAIS SAIU NOS ÚLTIMOS CONCURSOS (curiosidade, não previsão)\n", "titulo"),
             (E.texto_quentes_frios(self.resultados[m], cfg) + "\n\n", None),
             ("Cada sorteio é independente: um número quente não tem mais chance de sair.\n"

@@ -131,6 +131,26 @@ class TestAcumulos(unittest.TestCase):
         self.assertGreater(raro["sozinho"], popular["sozinho"])
         self.assertTrue(0 < popular["sozinho"] < 1)
 
+    def test_ultimo_acumulo(self):
+        resultados, premios = self.dados()
+        modelo = E.ModeloPopularidade(resultados, premios, MEGA)
+        estudo = E.estudo_acumulos(resultados, premios, MEGA)
+        ult = E.estudo_ultimo_acumulo(resultados, premios, MEGA, modelo, estudo)
+        acumulados = [n for n, _, g in E.concursos_normais(resultados, premios, MEGA) if g == 0]
+        self.assertEqual(ult["concurso"], acumulados[-1])
+        self.assertGreaterEqual(ult["seguidos"], 1)
+        self.assertTrue(0 < ult["chance_acumular"] < 1)
+        texto = E.texto_ultimo_acumulo(ult, MEGA, "03/12/2026",
+                                       E.repeticao_apos_acumulo(resultados, premios, MEGA))
+        self.assertIn(f"Concurso {ult['concurso']} (03/12/2026)", texto)
+        self.assertIn("Mito", texto)
+
+    def test_repeticao_apos_acumulo_igual_ao_acaso(self):
+        resultados, premios = self.dados()
+        apos_acum, apos_ganh, teoria = E.repeticao_apos_acumulo(resultados, premios, MEGA)
+        self.assertAlmostEqual(teoria, 0.6)
+        self.assertAlmostEqual(apos_acum, teoria, delta=0.15)
+
     def test_nome_principal(self):
         self.assertEqual(E.nome_principal(MEGA), "a sena")
         self.assertEqual(E.nome_principal(LOTOFACIL), "os 15 pontos")

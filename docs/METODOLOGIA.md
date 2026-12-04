@@ -212,6 +212,38 @@ o ganho do programa é ter **mais chance de levar sozinho** (90% contra 80% de q
 joga datas), e não um prêmio 1,5x maior. O "1,5x" vale para as faixas com milhares
 de ganhadores, como a quadra.
 
+### Raio-x do último acúmulo
+
+O programa analisa sozinho o concurso mais recente que acumulou (em *Estatísticas*).
+Exemplo com os acúmulos de 03/12/2026:
+
+| | Mega-Sena 3.094 | Quina 7.177 | Lotofácil 3.845 |
+|---|---|---|---|
+| Dezenas | 01 09 17 22 28 53 | 34 49 50 59 71 | 15 dezenas comuns |
+| Números até 31 | 5 de 6 | 0 de 5 | — |
+| Popularidade da combinação | 1,25x (popular) | 0,82x (pouco apostada) | 1,04x (comum) |
+| Faixa logo abaixo | quina: 98 ganhadores, 1,49x o normal | quadra: 13 ganhadores, 0,42x o normal | 14 pontos: 0,94x o normal |
+| Chance de acumular | 83% (comum: 86%) | 89% (comum: 87%) | 13% (comum: 14%) |
+| Leitura | Acumulou mesmo sendo popular: na sena, acumular é o normal | Acúmulo típico: pouca gente tinha esses números | Acaso normal |
+
+Os dois casos da Mega e da Quina mostram os dois lados: o modelo explica bem as
+faixas menores (a quina da Mega teve 1,5x mais ganhadores; a quadra da Quina, menos
+da metade), mas no prêmio principal acumular é o resultado mais comum em qualquer
+sorteio, popular ou não.
+
+### Mito: "os números de um sorteio acumulado voltam no próximo"
+
+Quantos números do concurso se repetem no concurso seguinte:
+
+| | Depois de acumular | Depois de ter ganhador | Acaso (teoria) |
+|---|---|---|---|
+| Mega-Sena | 0,57 (1.566 casos) | 0,65 (408) | 0,60 |
+| Quina | 0,32 (3.977) | 0,28 (1.127) | 0,31 |
+| Lotofácil | 8,99 (464) | 8,97 (2.934) | 9,00 |
+
+As diferenças estão dentro da variação normal. Um acúmulo não faz os números
+voltarem: o sorteio seguinte é independente.
+
 ## 7. Limitações
 
 - A popularidade é medida nas faixas menores (quadra, duque, 11 pontos). O estudo

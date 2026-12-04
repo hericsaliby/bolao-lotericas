@@ -49,6 +49,7 @@ Método, tabelas e limitações: **[docs/METODOLOGIA.md](docs/METODOLOGIA.md)**.
 | **Conferência automática** | Avisa quando sai o resultado e quanto o bolão ganhou, inclusive em jogos de 7+ números |
 | **Gasto × ganho** | Saldo do bolão com os preços da tabela da Caixa |
 | **Próximo sorteio** | Data, prêmio estimado e números do último sorteio em destaque |
+| **Raio-x do acúmulo** | Por que ninguém ganhou o último concurso acumulado, e quais números mais acumulam |
 | **WhatsApp** | "Copiar" monta a mensagem pronta para o grupo |
 
 <p align="center">
@@ -78,7 +79,7 @@ flowchart LR
 - **Estatística:** regressão aditiva com regularização para separar o "peso" de cada
   número, validação fora da amostra, backtest de estratégias e simulação de Monte
   Carlo com teste de significância antes de mostrar qualquer diferença.
-- **Engenharia:** módulos separados por responsabilidade, 31 testes automáticos
+- **Engenharia:** módulos separados por responsabilidade, 33 testes automáticos
   rodando no GitHub Actions a cada envio, `.exe` com PyInstaller e aviso automático de
   versão nova.
 - **Produto:** feito para colegas não técnicos. Linguagem simples, explicação de

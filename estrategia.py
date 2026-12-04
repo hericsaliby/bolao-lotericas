@@ -8,6 +8,7 @@ aposta, o prêmio é dividido com menos gente) e a distribuição dos jogos do b
 
 import math
 import secrets
+import textwrap
 from fractions import Fraction
 from math import comb, floor, log10
 
@@ -362,6 +363,92 @@ def estudo_acumulos(resultados, premios, cfg, recentes=300):
     }
 
 
+def estudo_ultimo_acumulo(resultados, premios, cfg, modelo, estudo):
+    """Raio-x do concurso normal mais recente em que ninguém acertou o prêmio principal."""
+    normais = concursos_normais(resultados, premios, cfg)
+    acumulados = [x for x in normais if x[2] == 0]
+    if not acumulados or not estudo or modelo is None or not modelo.pesos:
+        return None
+    n, dz, _ = acumulados[-1]
+    posicao = {d: i + 1 for i, d in enumerate(modelo.ranking())}
+    seguidos = 0
+    for x in reversed([x for x in normais if x[0] <= n]):
+        if x[2] != 0:
+            break
+        seguidos += 1
+    # ganhadores das faixas menores, comparados com os concursos vizinhos
+    faixas = []
+    p = premios.get(n) or {}
+    for a in sorted((int(k) for k in p.get("faixas", {})), reverse=True):
+        if a in (0, cfg["sorteio"]) or not p.get("arrecadado"):
+            continue
+        g, valor = p["faixas"][str(a)]
+        viz = [premios[k]["faixas"][str(a)][0] / premios[k]["arrecadado"]
+               for k in range(n - 20, n + 21)
+               if k != n and k in premios and premios[k].get("arrecadado")
+               and premios[k].get("faixas", {}).get(str(a), [0])[0] > 0]
+        if viz and g:
+            faixas.append((a, g, valor, g / p["arrecadado"] / sorted(viz)[len(viz) // 2]))
+    F = modelo.divisao(dz)
+    lam = estudo["ganhadores_por_concurso"]
+    return {"concurso": n, "dezenas": dz, "posicao": posicao, "total": len(posicao),
+            "popularidade": F, "chance_acumular": math.exp(-lam * F),
+            "chance_acumular_comum": math.exp(-lam), "seguidos": seguidos, "faixas": faixas}
+
+
+def repeticao_apos_acumulo(resultados, premios, cfg):
+    """Quantos números se repetem no concurso seguinte: após acúmulo x após ganhador."""
+    acum = {n: g == 0 for n, _, g in concursos_normais(resultados, premios, cfg)}
+    apos = {True: [], False: []}
+    for n, a in acum.items():
+        if n + 1 in resultados:
+            apos[a].append(len(set(resultados[n]) & set(resultados[n + 1])))
+    teoria = cfg["sorteio"] ** 2 / (cfg["ate"] - cfg["de"] + 1)
+    media = {k: (sum(v) / len(v) if v else None) for k, v in apos.items()}
+    return media[True], media[False], teoria
+
+
+def texto_ultimo_acumulo(ult, cfg, data=None, repeticao=None):
+    if not ult:
+        return "Ainda não há dados suficientes."
+    nome = nome_principal(cfg)
+    dez = "  ".join(f"{d:02d}" for d in ult["dezenas"])
+    linhas = [f"Concurso {ult['concurso']}" + (f" ({data})" if data else "") + f": {dez}",
+              f"Era o {ult['seguidos']}º acúmulo seguido."]
+    if cfg["ate"] > 31:
+        linhas.append(f"Números até 31 (datas): {sum(d <= 31 for d in ult['dezenas'])} de {cfg['sorteio']}.")
+    vx = lambda x: f"{x:.2f}".replace(".", ",") + "x"
+    linhas.append(f"Posição de cada número entre os mais apostados pelo público (de {ult['total']}):")
+    itens = [f"{d:02d}: {ult['posicao'][d]}º" for d in ult["dezenas"]]
+    for i in range(0, len(itens), 6):
+        linhas.append("  " + "   ".join(itens[i:i + 6]))
+    F = ult["popularidade"]
+    linhas.append(f"Popularidade da combinação: {vx(F)} a de um jogo comum.")
+    for a, g, valor, razao in ult["faixas"][:3]:
+        valor_txt = f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        linhas.append(f"  {cfg['faixas'].get(a, f'{a} pontos')}: {g:,} ganhadores".replace(",", ".")
+                      + f" ({vx(razao)} o normal), R$ {valor_txt} cada")
+    linhas.append(f"Chance de acumular com essas dezenas: {ult['chance_acumular']:.0%} "
+                  f"(sorteio comum: {ult['chance_acumular_comum']:.0%}).")
+    if F >= 1.1:
+        linhas.append(f"Leitura: números populares, muita gente acertou as faixas menores. "
+                      f"Ninguém acertou {nome} por acaso: mesmo assim acumular era o mais provável.")
+    elif F <= 0.9:
+        linhas.append(f"Leitura: números pouco apostados, poucos ganhadores nas faixas menores. "
+                      f"É o acúmulo típico: pouca gente tinha esses números.")
+    else:
+        linhas.append("Leitura: combinação comum. Acumulou pelo acaso normal do sorteio.")
+    if repeticao and repeticao[0] is not None:
+        apos_acum, apos_ganh, teoria = repeticao
+        num = lambda x: f"{x:.2f}".replace(".", ",")
+        linhas.append("")
+        linhas.append(f"Mito: \"os números de um sorteio acumulado voltam no próximo\". Na história, "
+                      f"o concurso seguinte repetiu em média {num(apos_acum)} número(s) após acúmulo "
+                      f"e {num(apos_ganh)} após ganhador; o acaso daria {num(teoria)}. Não voltam mais.")
+    # parágrafos longos quebrados para caber na janela
+    return "\n".join(l if len(l) <= 84 else textwrap.fill(l, 84) for l in linhas)
+
+
 def nome_principal(cfg):
     """'a sena', 'a quina', 'os 15 pontos'."""
     nome = cfg["faixas"][cfg["sorteio"]]
@@ -396,7 +483,7 @@ def texto_acumulos(estudo, cfg, quantos=10):
             f"concursos normais ({estudo['taxa_recente']:.0%} nos últimos 300).\n"
             f"Maior sequência de acúmulos: {estudo['maior_sequencia']} concursos. {situacao}\n\n"
             f"{rotulo_mais}:\n{fmt(o[:quantos])}\n\n"
-            f"{rotulo_menos}:\n{fmt(o[-quantos:][::-1])}\n\n{nota}")
+            f"{rotulo_menos}:\n{fmt(o[-quantos:][::-1])}\n\n{textwrap.fill(nota, 84)}")
 
 
 # ---------- histórico e chances ----------

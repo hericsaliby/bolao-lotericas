@@ -1,6 +1,6 @@
 {
-  "versao": "1.0.1",
+  "versao": "1.0.2",
   "data": "04/12/2026",
   "download": "https://github.com/hericsaliby/bolao-lotericas/raw/main/download/Gerador-Bolao.zip",
-  "notas": "Estudo dos acúmulos nas Estatísticas; resumo do bolão mostra a chance de levar o prêmio principal sozinho."
+  "notas": "Raio-x do último acúmulo nas Estatísticas e teste do mito da repetição."
 }
