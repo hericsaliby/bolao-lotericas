@@ -1,0 +1,69 @@
+name: site
+
+# Atualiza os dados da versão web com os resultados da Caixa e publica no GitHub Pages
+# (branch gh-pages). Roda logo depois dos sorteios (~20h-21h de Brasília) e mais
+# algumas vezes ao dia, além de a cada mudança no código do site.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "gerar_site.py"
+      - "dados.py"
+      - "estrategia.py"
+      - "decisao.py"
+      - ".github/workflows/site.yml"
+  schedule:
+    - cron: "40 0,1,2,10,14,19,23 * * *"  # horário UTC (Brasília = UTC-3)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Recuperar resultados já baixados
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            resultados_*.json
+            premios_*.json
+            proximos_concursos.json
+          key: dados-${{ github.run_id }}
+          restore-keys: dados-
+
+      - name: Baixar resultados da Caixa e gerar os dados do site
+        run: python gerar_site.py
+
+      - name: Guardar resultados para a próxima vez
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            resultados_*.json
+            premios_*.json
+            proximos_concursos.json
+          key: dados-${{ github.run_id }}
+
+      - name: Publicar no GitHub Pages
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd site
+          touch .nojekyll
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -qm "Site atualizado em $(TZ=America/Sao_Paulo date '+%d/%m/%Y %H:%M')"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages

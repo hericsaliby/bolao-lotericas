@@ -3,15 +3,23 @@
 [![testes](https://github.com/hericsaliby/bolao-lotericas/actions/workflows/testes.yml/badge.svg)](https://github.com/hericsaliby/bolao-lotericas/actions/workflows/testes.yml)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-.exe-0078D6)
+[![site](https://github.com/hericsaliby/bolao-lotericas/actions/workflows/site.yml/badge.svg)](https://github.com/hericsaliby/bolao-lotericas/actions/workflows/site.yml)
 ![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
 
-App desktop que usa os **dados públicos da Caixa** para montar o bolão do escritório:
+App (celular e Windows) que usa os **dados públicos da Caixa** para montar o bolão do escritório:
 a mesma chance de ganhar, mas **menos gente dividindo o prêmio quando ganhar**, conferência
 automática dos resultados e nada de jogo repetido.
 
 ![Tela principal](docs/img/tela-principal.png)
 
-## ⬇️ Baixar e usar
+## 📱 Usar no celular
+
+**[Abrir o Gerador do Bolão](https://hericsaliby.github.io/bolao-lotericas/)**: funciona em qualquer celular ou computador,
+sem instalar nada. No celular, use *Adicionar à tela inicial* para ficar com ícone de app.
+Os dados da Caixa são atualizados sozinhos várias vezes ao dia. Carrinho e apostas ficam
+guardados no próprio aparelho.
+
+## ⬇️ Programa para Windows
 
 **[Baixar a versão mais nova (Windows)](https://github.com/hericsaliby/bolao-lotericas/raw/main/download/Gerador-Bolao.zip)**
 
@@ -78,6 +86,7 @@ flowchart LR
     conferencia --> tela
     carrinho["carrinho.py"] --> tela
     github["GitHub<br/>download/versao.json"] --> atualizacao["atualizacao.py<br/>aviso de versão nova"] --> tela
+    estrategia --> gerarsite["gerar_site.py<br/>(GitHub Actions, várias vezes ao dia)"] --> site["site/<br/>versão web (GitHub Pages)"]
 ```
 
 **Destaques técnicos**
@@ -113,6 +122,8 @@ pyinstaller --onefile --windowed --name "Gerador Bolao" loterias.py   # gera o .
 | `conferencia.py` | Apostas, conferência de prêmios e custos |
 | `carrinho.py` | Jogos separados para decidir depois |
 | `atualizacao.py` | Versão do programa e aviso de versão nova |
+| `gerar_site.py` | Gera os dados da versão web (`site/dados`) com o mesmo código Python |
+| `site/` | Versão web: HTML, CSS e JavaScript, sem bibliotecas |
 | `tests/` | Testes automáticos |
 | `docs/` | Metodologia e imagens |
 | `download/` | Zip da versão atual e `versao.json` (lido pelo aviso de versão nova) |

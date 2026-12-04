@@ -1,7 +1,12 @@
 GERADOR DO BOLÃO - Mega-Sena, Lotofácil e Quina
 ================================================
 
-COMO ABRIR
+NO CELULAR (sem baixar nada)
+Abra https://hericsaliby.github.io/bolao-lotericas/
+e use "Adicionar à tela inicial" no menu do navegador.
+No celular, carrinho e apostas ficam guardados no próprio aparelho.
+
+COMO ABRIR NO WINDOWS
 1. Extraia o zip numa pasta (botão direito > Extrair tudo).
 2. Dê dois cliques em "Gerador Bolao.exe". Não precisa instalar nada.
 
