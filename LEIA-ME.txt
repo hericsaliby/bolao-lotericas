@@ -41,9 +41,14 @@ O QUE ELE FAZ
   é dividido com menos gente. Na Mega-Sena a diferença chega a 2x;
   na Quina ~1,5x; na Lotofácil é pequena.
 - Espalha os jogos do bolão para repetirem o mínimo de números entre si.
-- Nunca gera um jogo que já foi sorteado nem repete jogo já gerado.
-- Mostra a data e o prêmio do próximo sorteio, o histórico de cada jogo
-  e a chance real de cada prêmio.
+- Nunca repete jogo já gerado.
+- Mostra quanto cada R$ 1 apostado volta em média (já com imposto) e, no botão
+  "Orçamento", simula quanto o bolão gasta e recebe em um ano.
+- Mega da Virada: marque "Mega da Virada" (marca sozinho quando o próximo
+  concurso da Mega é o de 31/12). Na Virada
+  saem vários ganhadores, e o programa foge mais dos números populares.
+- Mostra a data e o prêmio do próximo sorteio, os números do último sorteio
+  em destaque e a chance real de cada prêmio.
 - Busca tudo no site da Caixa ao abrir e a cada 15 minutos.
 
 SOBRE "PREVISÃO"

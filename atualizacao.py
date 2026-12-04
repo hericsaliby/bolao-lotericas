@@ -9,7 +9,7 @@ import re
 
 from dados import baixar_json
 
-VERSAO = "1.0.2"
+VERSAO = "1.1.0"
 
 # "usuario/repositorio" no GitHub. Vazio = não procura versão nova.
 REPO_GITHUB = "hericsaliby/bolao-lotericas"

@@ -19,8 +19,8 @@ ULTIMOS_N = 50  # concursos recentes usados nas estatísticas de quentes/frios
 ESTILOS = {
     "populares": "Evitar números populares (recomendado)",
     "aleatorio": "Totalmente aleatório",
-    "quentes": "Priorizar números quentes",
 }
+# "Priorizar números quentes" foi retirado na v1.1.0: os testes mostram que não tem fundamento
 
 
 # ---------- básicos ----------
@@ -153,12 +153,14 @@ class ModeloPopularidade:
 # ---------- geração do bolão ----------
 
 def gerar_bolao(modo, quantidade, resultados, gerados, estilo="populares",
-                espalhar=True, modelo=None, fixos=()):
+                espalhar=True, modelo=None, fixos=(), rigor=0.10):
     """Gera jogos novos (nunca sorteados, nunca gerados antes).
 
     estilo: 'populares' prefere números pouco apostados; 'quentes' prefere os que
     mais saíram nos últimos concursos; 'aleatorio' não prefere nada.
     espalhar: cada jogo novo repete o mínimo possível de números dos anteriores.
+    rigor: fração dos candidatos que menos repetem números e que segue para a escolha
+    do menos popular. Maior = foge mais dos populares (Mega da Virada usa 0,35).
     """
     cfg = MODOS[modo]
     rng = secrets.SystemRandom()
@@ -206,7 +208,7 @@ def gerar_bolao(modo, quantidade, resultados, gerados, estilo="populares",
         if espalhar and conjuntos:
             # os fixos estão em todos os jogos; espalha só a parte livre
             repet = {c: sum(len(s.intersection(c)) ** 2 for s in conjuntos) for c in cands}
-            corte = sorted(repet.values())[max(0, len(cands) // 10 - 1)]
+            corte = sorted(repet.values())[max(0, int(len(cands) * rigor) - 1)]
             cands = [c for c in cands if repet[c] <= corte]
         if usar_modelo:
             cands.sort(key=modelo.divisao)
@@ -314,7 +316,8 @@ def concursos_normais(resultados, premios, cfg):
     """[(concurso, dezenas, ganhadores do prêmio principal)], sem concursos especiais.
 
     Especial (Mega da Virada, Quina de São João, Lotofácil da Independência) =
-    arrecadação 3x maior que a dos concursos vizinhos: regras e volume próprios.
+    arrecadação 6x maior que a dos concursos vizinhos: regras e volume próprios.
+    (Concursos normais muito acumulados ficam entre 2x e 4x e continuam na conta.)
     """
     principal = str(cfg["sorteio"])
     linhas = []
@@ -327,7 +330,7 @@ def concursos_normais(resultados, premios, cfg):
     normais = []
     for i, (n, dz, ganh, arrec) in enumerate(linhas):
         viz = sorted(arrecs[max(0, i - 15):i + 16])
-        if arrec <= 3 * viz[len(viz) // 2]:
+        if arrec <= 6 * viz[len(viz) // 2]:
             normais.append((n, dz, ganh))
     return normais
 

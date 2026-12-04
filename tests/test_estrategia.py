@@ -105,7 +105,7 @@ class TestAcumulos(unittest.TestCase):
             populares = sum(d <= 10 for d in dz)
             sena = 1 if rng.random() < 0.05 * (2.5 ** populares) else 0
             quadra = int(5000 * (1.3 ** populares) * rng.uniform(0.9, 1.1))
-            arrec = 1e8 * (5 if n == 700 else 1)  # 700 = concurso especial
+            arrec = 1e8 * (10 if n == 700 else 1)  # 700 = concurso especial (10x a arrecadação)
             resultados[n] = dz
             premios[n] = {"arrecadado": arrec,
                           "faixas": {"6": [sena, 1e6], "4": [quadra, 900.0]}}

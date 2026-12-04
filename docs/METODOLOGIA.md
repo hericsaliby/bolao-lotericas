@@ -135,15 +135,17 @@ diversão, não como investimento.
 
 "Acumulou" = ninguém acertou o prêmio principal (sena, quina ou 15 pontos).
 Concursos especiais (Mega da Virada, Quina de São João, Lotofácil da
-Independência) ficam de fora, porque têm regras e volume de apostas próprios.
+Independência) ficam de fora, porque têm regras e volume de apostas próprios. São
+identificados pela arrecadação 6x maior que a dos vizinhos; concursos normais muito
+acumulados (2x a 4x) continuam na conta.
 
 ### Quanto acumula
 
 | Loteria | Concursos normais | Acumulou (todos) | Acumulou (últimos 300) | Maior sequência |
 |---|---|---|---|---|
-| Mega-Sena | 1.975 | 79% | 86% | 22 seguidos |
+| Mega-Sena | 2.005 | 79% | 86% | 22 seguidos |
 | Quina | 5.105 | 78% | 88% | 28 seguidos |
-| Lotofácil | 3.399 | 14% | 26% | 4 seguidos |
+| Lotofácil | 3.402 | 14% | 26% | 3 seguidos |
 
 ### Quais sorteios acumulam
 
@@ -154,17 +156,17 @@ gente acertando e acumula menos. Os dados confirmam:
 |---|---|---|
 | 0 | 69% (16 sorteios) | 81% |
 | 1 | 87% | 82% |
-| 2 | 86% | 78% |
-| 3 | 79% | 74% |
+| 2 | 85% | 78% |
+| 3 | 78% | 74% |
 | 4 | 77% | 72% |
-| 5 | 72% | 35% (31 sorteios) |
-| 6 | **48%** (33 sorteios) | — |
+| 5 | 73% | 35% (31 sorteios) |
+| 6 | **47%** (34 sorteios) | — |
 
 **Os números que mais acumulam** são os menos apostados, e vice-versa:
 
 | | Mais acumulam | Menos acumulam |
 |---|---|---|
-| Mega-Sena | 41, 52, 50, 47, 44 (85–86%) | 01, 12, 13, 08, 25 (71–74%) |
+| Mega-Sena | 41, 50, 47, 52, 44 (84–86%) | 01, 12, 13, 06, 08 (71–74%) |
 | Quina | 70, 42, 41, 71, 61 (83–87%) | 10, 07, 04, 13, 05 (69–73%) |
 
 Na Lotofácil a diferença entre números isolados (12% a 16%) é do tamanho da
@@ -179,12 +181,12 @@ de cada sorteio foi medida por um modelo treinado em **outros** concursos
 
 | Loteria | Sorteios pouco apostados acumularam | Muito apostados | Diferença | Correlação por número |
 |---|---|---|---|---|
-| Mega-Sena | 83,1% | 75,6% | +7,5 pp (4,1 erros-padrão) | −0,68 |
-| Quina | 82,2% | 73,6% | +8,7 pp (7,5 erros-padrão) | −0,68 |
-| Lotofácil | 16,3% | 11,1% | +5,2 pp (4,4 erros-padrão) | −0,49 |
+| Mega-Sena | 82,8% | 75,0% | +7,8 pp (4,3 erros-padrão) | −0,68 |
+| Quina | 82,3% | 73,5% | +8,7 pp (7,6 erros-padrão) | −0,68 |
+| Lotofácil | 16,3% | 11,0% | +5,3 pp (4,5 erros-padrão) | −0,49 |
 
 Por quintil de popularidade (do menos ao mais apostado), a Mega-Sena acumulou
-86%, 83%, 81%, 78% e 70%; a Quina, 83%, 81%, 80%, 76% e 70%.
+86%, 82%, 80%, 77% e 70%; a Quina, 84%, 80%, 80%, 76% e 69%.
 
 **Conclusão:** acúmulo não é sorte do número. Ele mede quantas pessoas apostaram
 nos números sorteados. Um modelo feito só com as faixas menores previu quais
@@ -193,15 +195,15 @@ por um caminho independente.
 
 ### O que isso significa se o bolão ganhar o prêmio principal
 
-Nos últimos 300 concursos houve, em média, 0,15 ganhador da sena por concurso na
+Nos últimos 300 concursos houve, em média, 0,16 ganhador da sena por concurso na
 Mega-Sena, 0,14 da quina na Quina e cerca de 2 dos 15 pontos na Lotofácil. Supondo
 os outros ganhadores como um processo de Poisson ajustado pela popularidade do jogo:
 
 | Se o bolão acertar o prêmio principal | Leva sozinho | Fatia média do prêmio |
 |---|---|---|
-| Mega-Sena, jogo só com datas (1 a 31) | 80% | 89,5% |
-| Mega-Sena, jogo ao acaso | 86% | 92,8% |
-| **Mega-Sena, jogo gerado pelo programa** | **90%** | **95,0%** |
+| Mega-Sena, jogo só com datas (1 a 31) | 80% | 89,4% |
+| Mega-Sena, jogo ao acaso | 86% | 92,7% |
+| **Mega-Sena, jogo gerado pelo programa** | **90%** | **94,8%** |
 | Quina, jogo só com datas | 84% | 91,7% |
 | Quina, jogo ao acaso | 87% | 93,4% |
 | **Quina, jogo gerado pelo programa** | **90%** | **94,7%** |
@@ -244,12 +246,82 @@ Quantos números do concurso se repetem no concurso seguinte:
 As diferenças estão dentro da variação normal. Um acúmulo não faz os números
 voltarem: o sorteio seguinte é independente.
 
-## 7. Limitações
+## 7. Revisão estatística e ferramentas de decisão (v1.1.0)
+
+### Os sorteios são aleatórios? (testes com todos os concursos)
+
+| Teste | Mega-Sena | Quina | Lotofácil |
+|---|---|---|---|
+| Frequência igual para todos os números (qui-quadrado) | p = 0,02 | p = 0,10 | p = 0,49 |
+| Números repetidos do concurso anterior (acaso: 0,60 / 0,31 / 9,00) | 0,58 | 0,31 | 8,97 |
+| Memória na soma das dezenas (autocorrelação) | −0,02 | −0,02 | −0,01 |
+| "Mais frequentes até hoje" acertam no seguinte (acaso: igual à linha 2) | 0,603 | 0,317 | 9,03 |
+
+O desvio de frequência na Mega (p = 0,02) não ajuda a prever: a estratégia que
+aposta nos mais frequentes acerta exatamente como o acaso. **Conclusão:** não existe
+sinal para um modelo aprender sobre os números. O machine learning do programa
+prevê o comportamento dos apostadores, não o sorteio. Por isso a opção "Priorizar
+números quentes" foi retirada e quentes e frios passaram a ser só curiosidade.
+
+### O modelo de popularidade deixa algo de fora?
+
+Resíduos do modelo (ganhadores reais ÷ previstos) agrupados por padrões que o
+público costuma usar, nos 1.800 concursos recentes:
+
+| Padrão no sorteio | Mega-Sena | Quina |
+|---|---|---|
+| Repete números do concurso anterior (0 / 1 / 2) | 1,01 / 0,99 / 1,00 | 1,00 / 1,00 / 1,01 |
+| Números consecutivos (0 / 1 / 2) | 1,02 / 0,97 / 0,95 | 1,00 / 1,00 / 1,00 |
+| Vários com o mesmo final, múltiplos de 5, mesma dezena | 0,98 a 1,03 | 0,99 a 1,01 |
+
+Todos dentro de ±5%: o modelo aditivo número a número já captura a preferência do
+público nessas faixas.
+
+### Quanto volta cada R$ 1 (valor esperado)
+
+`retorno = Σ P(faixa) × prêmio líquido da faixa`, com o prêmio principal dividido por
+`1 + K`, `K ~ Poisson(λ × popularidade do jogo)` outros ganhadores, e imposto de renda
+de 30% sobre a parte acima do limite de isenção. Em 04/12/2026, com as estimativas da
+Caixa:
+
+| Loteria | Prêmio estimado | Volta por R$ 1 (jogo comum) | Bolão do programa | Empata com prêmio de |
+|---|---|---|---|---|
+| Mega-Sena | R$ 130 mi | R$ 0,37 | R$ 0,43 | R$ 421 mi |
+| Lotofácil | R$ 5 mi | R$ 0,41 | R$ 0,42 | R$ 27 mi |
+| Quina | R$ 3,3 mi | R$ 0,16 | R$ 0,20 | R$ 95 mi |
+
+### Mega da Virada
+
+As Viradas (arrecadação 20x maior que a dos vizinhos) tiveram 2, 2, 5, 5, 8 e 6
+ganhadores da sena entre 2020 e 2025. Com ~6 ganhadores esperados, a divisão domina:
+
+| Se o bolão acertar a sena na Virada | Fatia média do prêmio |
+|---|---|
+| Só datas (1 a 31) | ~11% |
+| Jogo ao acaso | ~17% |
+| **Bolão do programa (modo Virada, fuga mais rigorosa)** | **~28%** |
+
+É onde o programa mais faz diferença. Com um prêmio do tamanho da última Virada
+(R$ 1,09 bilhão), cada R$ 1 do bolão do programa volta **~R$ 0,92**, contra
+**R$ 0,54** de um jogo comum: é a aposta de melhor retorno do ano, embora ainda
+devolva menos do que custa.
+
+### Simulador de orçamento
+
+Monte Carlo com os prêmios reais (por ganhador, líquidos) dos últimos 300 concursos.
+Exemplo: Mega-Sena, 10 jogos, 3 concursos por semana, 1 ano (R$ 9.360): metade dos
+anos termina sem nenhum prêmio, 27% têm um prêmio de R$ 1.000 ou mais e ~1% recupera
+o gasto. O custo esperado do ano é de ~R$ 5.900.
+
+## 8. Limitações
 
 - A popularidade é medida nas faixas menores (quadra, duque, 11 pontos). O estudo
   dos acúmulos (seção 6) confirma que ela também vale para o prêmio principal.
 - As preferências do público mudam com o tempo, por isso o modelo usa só os
   concursos recentes e é recalculado a cada atualização.
+- O número esperado de ganhadores (λ) usa a média recente; prêmios muito acumulados
+  atraem mais apostas, então λ real cresce um pouco com o prêmio.
+- O imposto usa 30% sobre a parte acima de R$ 2.428,80 (referência; confira a regra).
 - As chances seguem a tabela da Caixa, que arredonda para o inteiro mais próximo.
   Única diferença: na quadra da Quina, a conta dá 64.106,7, que arredonda para
   64.107, e a Caixa publica 64.106.

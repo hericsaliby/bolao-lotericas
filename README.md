@@ -30,6 +30,12 @@ ganhadores. Analisando 17 mil concursos da Caixa:
   concursos que ele não viu: correlação de **0,84** na Mega-Sena e **0,96** na Quina.
 - **Resultado:** nas faixas com muitos ganhadores (quadra, quina), os jogos gerados
   rendem em média **~1,5x** o prêmio de um jogo comum na Mega-Sena e **~1,25x** na Quina.
+- **Mega da Virada:** costuma ter ~6 ganhadores da sena. Se o bolão acertar, a fatia
+  média com jogos do programa é de ~28%, contra ~17% de um jogo comum e ~11% de quem
+  joga datas.
+- **Nenhum modelo prevê os números:** testes de frequência, repetição e memória entre
+  concursos confirmam que os sorteios são sorte pura. O app prevê o comportamento dos
+  apostadores, não o sorteio.
 - **Estudo dos acúmulos:** sorteios com números pouco apostados acumulam mais
   (Mega-Sena: 83% contra 76%). Se o bolão acertar a sena com um jogo do programa, a
   chance de levar sozinho é de **90%**, contra 80% de quem joga só datas.
@@ -42,7 +48,10 @@ Método, tabelas e limitações: **[docs/METODOLOGIA.md](docs/METODOLOGIA.md)**.
 
 | | |
 |---|---|
-| **Gerar jogos** | Nunca sorteados e nunca repetidos; três estilos (evitar populares, aleatório, quentes) |
+| **Gerar jogos** | Nunca repetidos; evitar números populares (recomendado) ou totalmente aleatório |
+| **Mega da Virada** | Modo próprio, que foge dos populares com mais rigor (a Virada tem vários ganhadores) |
+| **Quanto volta cada R$ 1** | Valor esperado de cada loteria no próximo concurso, já com imposto, e o prêmio que faria a aposta empatar |
+| **Orçamento** | Simulação de Monte Carlo: quanto o bolão gasta e recebe em um ano, com os prêmios reais |
 | **Espalhar o bolão** | Os jogos repetem o mínimo de números entre si: mais chance de o grupo levar algum prêmio |
 | **Meus números** | Fixe os números de que gosta (digitando ou num volante na tela); o programa completa o resto |
 | **Carrinho** | Marque os jogos de que gostou, guarde no carrinho e depois registre ou remova |
@@ -79,7 +88,7 @@ flowchart LR
 - **Estatística:** regressão aditiva com regularização para separar o "peso" de cada
   número, validação fora da amostra, backtest de estratégias e simulação de Monte
   Carlo com teste de significância antes de mostrar qualquer diferença.
-- **Engenharia:** módulos separados por responsabilidade, 33 testes automáticos
+- **Engenharia:** módulos separados por responsabilidade, 42 testes automáticos
   rodando no GitHub Actions a cada envio, `.exe` com PyInstaller e aviso automático de
   versão nova.
 - **Produto:** feito para colegas não técnicos. Linguagem simples, explicação de
@@ -99,7 +108,8 @@ pyinstaller --onefile --windowed --name "Gerador Bolao" loterias.py   # gera o .
 |---|---|
 | `loterias.py` | Tela |
 | `dados.py` | Download e leitura dos dados oficiais da Caixa |
-| `estrategia.py` | Modelo de popularidade, geração dos jogos e chances |
+| `estrategia.py` | Modelo de popularidade, geração dos jogos, chances e acúmulos |
+| `decisao.py` | Valor esperado, Mega da Virada e simulador de orçamento |
 | `conferencia.py` | Apostas, conferência de prêmios e custos |
 | `carrinho.py` | Jogos separados para decidir depois |
 | `atualizacao.py` | Versão do programa e aviso de versão nova |

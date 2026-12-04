@@ -10,6 +10,8 @@ conferencia.py (apostas e prêmios), este arquivo (tela).
 """
 
 import json
+import math
+import random
 import threading
 import tkinter as tk
 import webbrowser
@@ -19,6 +21,7 @@ from tkinter import messagebox, simpledialog, ttk
 import atualizacao as A
 import carrinho as K
 import conferencia as C
+import decisao as D
 import estrategia as E
 from dados import (MODOS, PASTA, atualizar_resultados, carregar_premios, carregar_proximos,
                    carregar_resultados, salvar_proximos)
@@ -118,12 +121,15 @@ class App(tk.Tk):
         self.qtd = tk.IntVar(value=10)
         self.estilo = tk.StringVar(value=E.ESTILOS["populares"])
         self.espalhar = tk.BooleanVar(value=True)
+        self.virada = tk.BooleanVar(value=False)  # jogos para a Mega da Virada
+        self._virada_auto = None                  # data em que a Virada foi marcada sozinha
         self.prefs = carregar_prefs()
         self.prefs.setdefault("fixos", {})
         self.fixos_txt = tk.StringVar(value=self.prefs["fixos"].get("megasena", ""))
         self.resultados = {m: carregar_resultados(m) for m in MODOS}
         self.premios = {m: carregar_premios(m) for m in MODOS}
         self.modelos = {}
+        self._contextos = {}  # parâmetros de decisão por (loteria, virada)
         self.proximos = carregar_proximos()
         self.gerados = carregar_gerados()
         for m in MODOS:
@@ -175,8 +181,13 @@ class App(tk.Tk):
         self.lbl_ultimo = tk.Label(self.painel, font=("Segoe UI", 10), anchor="w",
                                    justify="left", wraplength=760)
         self.lbl_ultimo.pack(fill="x")
-        self.lbl_atualizado = tk.Label(self.painel, font=("Segoe UI", 8), anchor="w")
+        self.lbl_retorno = tk.Label(self.painel, font=("Segoe UI", 10, "bold"), anchor="w",
+                                    justify="left", wraplength=760)
+        self.lbl_retorno.pack(fill="x", pady=(2, 0))
+        self.lbl_atualizado = tk.Label(self.painel, font=("Segoe UI", 8, "underline"), anchor="w",
+                                       cursor="hand2")
         self.lbl_atualizado.pack(fill="x", pady=(4, 0))
+        self.lbl_atualizado.bind("<Button-1>", lambda e: self.atualizar())
 
         linha = tk.Frame(self, padx=12)
         linha.pack(fill="x")
@@ -187,8 +198,12 @@ class App(tk.Tk):
                              state="readonly", width=40)
         combo.pack(side="left", padx=4)
         combo.bind("<<ComboboxSelected>>", lambda e: self._explicar_estilo())
-        tk.Checkbutton(linha, text="Espalhar os jogos do bolão", variable=self.espalhar,
+        tk.Checkbutton(linha, text="Espalhar os jogos", variable=self.espalhar,
                        font=("Segoe UI", 10), command=self._explicar_estilo).pack(side="left", padx=8)
+        # Mega da Virada: só aparece na Mega-Sena
+        self.chk_virada = tk.Checkbutton(linha, text="Mega da Virada", variable=self.virada,
+                                         font=("Segoe UI", 10, "bold"), fg="#b8860b",
+                                         command=self._virada_mudou)
 
         # Números que a pessoa gosta: entram em todos os jogos
         linha_fixos = tk.Frame(self, padx=12)
@@ -219,7 +234,7 @@ class App(tk.Tk):
                                           command=self.por_no_carrinho, state="disabled")
         self.btn_por_carrinho.pack(side="left", padx=6)
         tk.Button(linha2, text="Copiar", command=self.copiar).pack(side="left")
-        tk.Button(linha2, text="Atualizar", command=self.atualizar).pack(side="right")
+        tk.Button(linha2, text="Orçamento", command=self.abrir_orcamento).pack(side="right")
         tk.Button(linha2, text="Estatísticas",
                   command=self.mostrar_estatisticas).pack(side="right", padx=6)
         self.btn_apostas = tk.Button(linha2, text="Minhas apostas", command=self.abrir_apostas,
@@ -251,15 +266,16 @@ class App(tk.Tk):
                      "dividido com menos gente, então tende a ser maior.",
         "aleatorio": "Números sorteados ao acaso, como a Surpresinha da lotérica. "
                      "Mesma chance de qualquer outro jogo.",
-        "quentes": "Usa os números que mais saíram nos últimos 50 concursos. Só para quem gosta: "
-                   "não aumenta a chance, porque o sorteio não tem memória.",
     }
 
     def _explicar_estilo(self):
         texto = "ℹ  " + self.EXPLICA_ESTILO[self._estilo_chave()]
+        if self.virada.get() and self.modo.get() == "megasena":
+            texto += ("\n★  Mega da Virada: costuma ter vários ganhadores da sena, então fugir dos "
+                      "números populares vale muito mais. O programa foge deles com mais rigor.")
         if self.espalhar.get():
-            texto += ("\n✔  Espalhar: os jogos do bolão repetem o mínimo de números entre si, "
-                      "cobrindo mais números e aumentando a chance de o grupo levar algum prêmio.")
+            texto += ("\n✔  Espalhar: os jogos repetem o mínimo de números entre si. Não muda o "
+                      "retorno médio, mas diminui a chance de o bolão sair sem nenhum prêmio.")
             cor = "#333"
         else:
             texto += ("\n⚠  Espalhar desmarcado: os jogos podem repetir muitos números entre si "
@@ -362,15 +378,65 @@ class App(tk.Tk):
             b.config(bg=MODOS[m]["cor"] if ativo else "#e8e8e8",
                      fg="white" if ativo else "black", selectcolor=MODOS[m]["cor"])
         self.btn_gerar.config(bg=cfg["cor"], activebackground=cfg["cor"])
+        if self.modo.get() == "megasena":
+            self.chk_virada.pack(side="left", padx=4)
+        else:
+            self.chk_virada.pack_forget()
+        self._marcar_virada_sozinho()
+        self._explicar_estilo()
         self._mostrar_painel()
         self._mostrar_status()
+
+    def _marcar_virada_sozinho(self):
+        """Quando o próximo concurso da Mega cai em 31/12, marca a Virada (uma vez)."""
+        info = self.proximos.get("megasena") or {}
+        if D.eh_virada("megasena", info) and self._virada_auto != info.get("data"):
+            self._virada_auto = info.get("data")
+            self.virada.set(True)
+
+    def _virada_mudou(self):
+        self._explicar_estilo()
+        self._mostrar_painel()
+
+    def _contexto(self, m):
+        """Parâmetros de decisão do próximo concurso (com cache por atualização)."""
+        virada = m == "megasena" and self.virada.get()
+        chave = (m, virada)
+        if chave not in self._contextos:
+            self._contextos[chave] = D.contexto(m, MODOS[m], self.resultados[m], self.premios[m],
+                                                self.proximos.get(m), virada=virada)
+        return self._contextos[chave]
+
+    def _texto_retorno(self, m):
+        cfg = MODOS[m]
+        ctx = self._contexto(m)
+        if not ctx or not ctx["premio"]:
+            return ""
+        ev = D.valor_esperado(cfg, m, ctx["premio"], ctx["lam"], ctx["valores"])
+        empate = D.premio_para_empatar(cfg, m, ctx["lam"], ctx["valores"])
+        txt = (f"Cada R$ 1,00 apostado volta em média {reais(ev['por_real'])} (já com imposto)")
+        if empate:
+            txt += (f"  •  só empataria com prêmio de R$ "
+                    f"{round(empate / 1e6):,} milhões".replace(",", "."))
+        if ctx["virada"]:
+            txt = (f"MEGA DA VIRADA: costuma sair ~{ctx['lam']:.0f} ganhadores da sena  •  " + txt)
+            if ctx.get("premio_referencia"):
+                milhoes = f"{round(ctx['premio'] / 1e6):,}".replace(",", ".")
+                txt += (f"\n(estimativa da Virada ainda não divulgada: usando o prêmio da última "
+                        f"Virada, R$ {milhoes} milhões)")
+        return txt
 
     def _mostrar_painel(self):
         m = self.modo.get()
         cor = MODOS[m]["cor"]
         self.painel.config(bg=cor)
-        for lbl in (self.lbl_proximo, self.lbl_premio, self.lbl_ultimo, self.lbl_atualizado):
+        for lbl in (self.lbl_proximo, self.lbl_premio, self.lbl_ultimo, self.lbl_retorno,
+                    self.lbl_atualizado):
             lbl.config(bg=cor, fg="white")
+        try:
+            self.lbl_retorno.config(text=self._texto_retorno(m))
+        except Exception:
+            self.lbl_retorno.config(text="")
         info = self.proximos.get(m)
         if not info:
             self.lbl_proximo.config(text="Próximo sorteio: buscando na Caixa...")
@@ -390,7 +456,7 @@ class App(tk.Tk):
             txt = "Atualizando..."
         elif self.hora_atualizacao and self.online:
             txt = (f"Dados da Caixa às {self.hora_atualizacao}  •  "
-                   f"busca sozinho a cada {ATUALIZA_MIN} minutos")
+                   f"busca sozinho a cada {ATUALIZA_MIN} minutos  •  clique para atualizar agora")
         elif self.hora_atualizacao:
             txt = (f"Sem internet às {self.hora_atualizacao} — mostrando os últimos dados salvos. "
                    f"Tenta de novo em {ATUALIZA_MIN} minutos.")
@@ -461,6 +527,8 @@ class App(tk.Tk):
         self.online = online
         self.hora_atualizacao = datetime.now().strftime("%H:%M")
         self.atualizando = False
+        self._contextos.clear()  # dados novos: recalcula valor esperado e Virada
+        self._marcar_virada_sozinho()
         self._mostrar_painel()
         self._mostrar_status("Resultados atualizados" if online else "Sem internet")
         self._explicar_estilo()  # agora com o modelo, avisa se os números fixos são populares
@@ -547,6 +615,8 @@ class App(tk.Tk):
             messagebox.showerror("Meus números", str(e))
             return
         estilo, espalhar = self._estilo_chave(), self.espalhar.get()
+        virada = m == "megasena" and self.virada.get()
+        ctx = self._contexto(m)
         self._sincronizar_gerados()
         self.gerando = True
         self.btn_gerar.config(state="disabled", text="GERANDO...")
@@ -556,19 +626,40 @@ class App(tk.Tk):
             try:
                 modelo = self.modelos.get(m) or E.ModeloPopularidade(resultados, premios, MODOS[m])
                 jogos = E.gerar_bolao(m, qtd, resultados, gerados, estilo, espalhar, modelo,
-                                      fixos=fixos)
+                                      fixos=fixos, rigor=0.35 if virada else 0.10)
                 if not jogos:
                     raise ValueError("Com esses números fixos não sobrou nenhum jogo novo "
                                      "(todos já foram gerados ou sorteados). "
                                      "Tire um ou mais números de \"Meus números\".")
                 acumulos = E.estudo_acumulos(resultados, premios, MODOS[m])
                 avaliacao = E.avaliar_bolao(jogos, MODOS[m], modelo, acumulos)
+                avaliacao["decisao"] = self._decisao_bolao(m, jogos, modelo, ctx)
                 self.after(0, lambda: self._mostrar_jogos(m, jogos, estilo, modelo, avaliacao,
                                                           fixos, qtd))
             except Exception as e:
                 self.after(0, lambda: self._erro_geracao(e))
 
         threading.Thread(target=tarefa, daemon=True).start()
+
+    @staticmethod
+    def _decisao_bolao(m, jogos, modelo, ctx):
+        """Retorno esperado e fatia do prêmio principal: bolão gerado x jogo comum x datas."""
+        if not ctx or not ctx["premio"] or modelo is None or not modelo.pesos:
+            return None
+        cfg = MODOS[m]
+        F = sum(modelo.divisao(j) for j in jogos) / len(jogos)
+        rel = sum(modelo.premio_relativo(j) for j in jogos) / len(jogos)
+        args = (cfg, m, ctx["premio"], ctx["lam"], ctx["valores"])
+        fatia = lambda f: (1 - math.exp(-ctx["lam"] * f)) / (ctx["lam"] * f)
+        saida = {"virada": ctx["virada"], "lam": ctx["lam"],
+                 "ev_bolao": D.valor_esperado(*args, F=F, rel=rel)["por_real"],
+                 "ev_comum": D.valor_esperado(*args)["por_real"],
+                 "fatia_bolao": fatia(F), "fatia_comum": fatia(1.0)}
+        if cfg["ate"] > 31:
+            rng = random.Random(1)
+            datas = [rng.sample(range(cfg["de"], 32), cfg["aposta"]) for _ in range(500)]
+            saida["fatia_datas"] = fatia(sum(modelo.divisao(j) for j in datas) / len(datas))
+        return saida
 
     def _erro_geracao(self, erro):
         self.gerando = False
@@ -592,7 +683,9 @@ class App(tk.Tk):
         self.btn_por_carrinho.config(state="disabled")
 
         p = []
-        p.append((f"{cfg['nome']} — {agora} — {E.ESTILOS[estilo]}"
+        dec0 = av.get("decisao") or {}
+        p.append((f"{cfg['nome']}" + (" — MEGA DA VIRADA" if dec0.get("virada") else "")
+                  + f" — {agora} — {E.ESTILOS[estilo]}"
                   + (", espalhados" if self.espalhar.get() else "") + "\n", "titulo"))
         if fixos:
             p.append((f"Seus números em todos os jogos: "
@@ -617,8 +710,27 @@ class App(tk.Tk):
             p.append((f"Jogo {i:>2}:  ", "titulo"))
             p += self._numeros_destacados(j, set(fixos), ultimo)
             p.append(("\n", None))
-            p.append((f"{RECUO}No histórico: " + E.resumo_historico(
-                j, self.resultados[m], cfg, RECUO + "              ") + "\n\n", None))
+        p.append(("\n", None))
+
+        dec = av.get("decisao")
+        if dec:
+            p.append(("VALE A PENA?\n", "titulo"))
+            p.append((f"  Cada R$ 1,00 deste bolão volta em média {reais(dec['ev_bolao'])} "
+                      f"(jogo comum: {reais(dec['ev_comum'])}), já com imposto.\n",
+                      "bom" if dec["ev_bolao"] > dec["ev_comum"] + 0.005 else None))
+            principal = E.nome_principal(cfg)
+            if dec["virada"]:
+                p.append((f"  Na Virada costuma haver ~{dec['lam']:.0f} ganhadores da sena. Se acertar, "
+                          f"a fatia média deste bolão é {dec['fatia_bolao']:.0%}\n"
+                          f"  (jogo comum: {dec['fatia_comum']:.0%}"
+                          + (f"; só datas: {dec['fatia_datas']:.0%}" if "fatia_datas" in dec else "")
+                          + ").\n", "bom"))
+            elif "sozinho" in av:
+                p.append((f"  Se acertar {principal}: chance de levar sozinho ~{av['sozinho']:.0%} "
+                          f"(jogo comum: ~{av['sozinho_comum']:.0%}).\n",
+                          "bom" if av["sozinho"] > av["sozinho_comum"] + 0.005 else None))
+            p.append(("  Loteria devolve menos do que custa: jogue como diversão, com valor que "
+                      "não faz falta. Veja \"Orçamento\".\n\n", None))
 
         p.append(("RESUMO DO BOLÃO\n", "titulo"))
         p.append((f"  Números diferentes usados: {av['distintos']} de {av['total_numeros']}"
@@ -631,17 +743,12 @@ class App(tk.Tk):
         p.append((f"  Chance de pelo menos um prêmio ({av['faixa']} ou mais): "
                   f"{E.porcentagem(av['chance'])}  ({comp})\n",
                   "bom" if av["diferenca_real"] and av["chance"] > av["chance_acaso"] else None))
-        if "sozinho" in av:
-            p.append((f"  Se acertar {E.nome_principal(cfg)}: chance de levar sozinho "
-                      f"~{av['sozinho']:.0%}  (jogo comum: ~{av['sozinho_comum']:.0%})\n",
-                      "bom" if av["sozinho"] > av["sozinho_comum"] + 0.005 else None))
         if "premio_medio" in av:
             p.append((f"  Faixas divididas ({FAIXAS_DIVIDIDAS[m]}): prêmio em média "
                       f"~{vezes(av['premio_medio'])} o normal (menos gente para dividir)\n",
                       "bom" if av["premio_medio"] >= 1.05 else None))
             p.append((f"  Efeito nesta loteria: {FORCA_EFEITO[m]}\n", None))
-        p.append(("\n✔ Nenhum desses jogos já foi sorteado.\n"
-                  "✔ Nenhum repete jogo gerado antes pelo bolão.\n\n", "bom"))
+        p.append(("\n✔ Nenhum repete jogo gerado antes pelo bolão.\n\n", "bom"))
         p.append(("CHANCE REAL DE CADA JOGO NO PRÓXIMO SORTEIO\n", "titulo"))
         p.append((E.texto_chances(cfg) + "\n"
                   "  (igual para qualquer jogo: sorteio não tem memória. O que muda com\n"
@@ -748,7 +855,9 @@ class App(tk.Tk):
         data_ultimo = (info.get("data_ultimo")
                        if ultimo and info.get("ultimo") == ultimo["concurso"] else None)
         self._escrever([
-            (f"{cfg['nome']} — números populares, acúmulos, quentes e frios\n\n", "titulo"),
+            (f"{cfg['nome']} — retorno, números populares e acúmulos\n\n", "titulo"),
+            ("QUANTO VOLTA CADA R$ 1 NOS PRÓXIMOS CONCURSOS (média, já com imposto)\n", "titulo"),
+            (self._tabela_retorno() + "\n\n", None),
             ("O QUE O PÚBLICO MAIS APOSTA (isso muda o prêmio, não a chance)\n", "titulo"),
             (E.texto_populares(modelo) + "\n\n", None),
             ("ACÚMULOS (quando ninguém acerta o prêmio principal)\n", "titulo"),
@@ -756,11 +865,92 @@ class App(tk.Tk):
             ("ÚLTIMO ACÚMULO: POR QUE NINGUÉM GANHOU\n", "titulo"),
             (E.texto_ultimo_acumulo(ultimo, cfg, data_ultimo, E.repeticao_apos_acumulo(
                 self.resultados[m], self.premios[m], cfg)) + "\n\n", None),
-            ("O QUE MAIS SAIU NOS ÚLTIMOS CONCURSOS (curiosidade, não previsão)\n", "titulo"),
-            (E.texto_quentes_frios(self.resultados[m], cfg) + "\n\n", None),
-            ("Cada sorteio é independente: um número quente não tem mais chance de sair.\n"
-             "Já fugir dos números populares faz diferença no valor do prêmio.", None),
+            ("CURIOSIDADE: O QUE MAIS SAIU NOS ÚLTIMOS 50 CONCURSOS (não ajuda a prever)\n",
+             "titulo"),
+            (E.texto_quentes_frios(self.resultados[m], cfg, quantos=5) + "\n\n", None),
+            ("Os sorteios foram testados (frequência, repetição, memória entre concursos) e se\n"
+             "comportam como sorte pura: número que saiu muito não tem mais chance de sair.", None),
         ])
+
+    def _tabela_retorno(self):
+        linhas = []
+        for m, cfg in MODOS.items():
+            ctx = self._contexto(m)
+            info = self.proximos.get(m) or {}
+            if not ctx or not ctx["premio"]:
+                linhas.append(f"  {cfg['nome']:10s} sem dados do próximo concurso")
+                continue
+            ev = D.valor_esperado(cfg, m, ctx["premio"], ctx["lam"], ctx["valores"])
+            empate = D.premio_para_empatar(cfg, m, ctx["lam"], ctx["valores"])
+            emp = (f"empataria com prêmio de R$ {round(empate / 1e6):,} mi".replace(",", ".")
+                   if empate else "não empata com nenhum prêmio")
+            nome = cfg["nome"] + (" (Virada)" if ctx["virada"] else "")
+            linhas.append(f"  {nome:20s} prêmio {reais(ctx['premio'])[:-3]:>16s}  →  "
+                          f"{reais(ev['por_real'])} por R$ 1  •  {emp}")
+        linhas.append("  (o prêmio estimado é da Caixa; o retorno sobe quando o prêmio acumula,\n"
+                      "   mas mais gente aposta e divide. Com números pouco apostados, divide menos.)")
+        return "\n".join(linhas)
+
+    # ---------- orçamento ----------
+
+    def abrir_orcamento(self):
+        """Simula quanto o bolão gasta e recebe ao longo do tempo (Monte Carlo)."""
+        m = self.modo.get()
+        cfg = MODOS[m]
+        d = tk.Toplevel(self)
+        d.title(f"Orçamento do bolão — {cfg['nome']}")
+        d.transient(self)
+        d.geometry("640x560")
+        topo = tk.Frame(d, padx=12, pady=10)
+        topo.pack(fill="x")
+        jogos = tk.IntVar(value=max(1, int(self.qtd.get() or 10)))
+        por_semana = tk.IntVar(value=D.CONCURSOS_SEMANA[m])
+        semanas = tk.IntVar(value=52)
+        for rotulo, var, ate in (("Jogos por concurso:", jogos, 200),
+                                 ("Concursos por semana:", por_semana, 7),
+                                 ("Semanas:", semanas, 520)):
+            tk.Label(topo, text=rotulo, font=("Segoe UI", 10)).pack(side="left")
+            ttk.Spinbox(topo, from_=1, to=ate, width=5, textvariable=var).pack(side="left", padx=(4, 12))
+        saida = tk.Text(d, font=("Consolas", 10), wrap="word", padx=10, pady=8)
+        saida.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+
+        def simular():
+            try:
+                j, c = int(jogos.get()), int(por_semana.get()) * int(semanas.get())
+            except (tk.TclError, ValueError):
+                return
+            saida.delete("1.0", "end")
+            saida.insert("end", "Simulando...")
+            d.update()
+            hist = D.historico_premios(self.premios[m], self.resultados[m], cfg)
+            s = D.simular_orcamento(cfg, m, j, c, hist, sims=4000)
+            ctx = self._contexto(m)
+            ev = (D.valor_esperado(cfg, m, ctx["premio"], ctx["lam"], ctx["valores"])["por_real"]
+                  if ctx and ctx["premio"] else None)
+            p_principal = s["p_principal"]
+            um_em = f"1 em {round(1 / p_principal):,}".replace(",", ".") if p_principal else "—"
+            recupera = f"{s['p_recupera']:.1%}".replace(".", ",")
+            txt = (f"{cfg['nome']}: {j} jogos x {c} concursos = {s['jogos']:,} jogos\n".replace(",", ".")
+                   + f"\nGASTO TOTAL: {reais(s['gasto'])}\n\n"
+                   f"Em {semanas.get()} semanas, simulando 4.000 vezes (prêmios reais dos últimos\n"
+                   f"300 concursos, já com imposto):\n"
+                   f"  • recebido na metade das simulações: até {reais(s['mediana'])}\n"
+                   f"  • recebido em 9 de cada 10: até {reais(s['p90'])}\n"
+                   f"  • chance de ganhar algum prêmio: {s['p_algum']:.0%}\n"
+                   f"  • chance de um prêmio de R$ 1.000 ou mais: {s['p_mil']:.0%}\n"
+                   f"  • chance de recuperar todo o gasto: {recupera}\n"
+                   f"  • chance do prêmio principal no período: {um_em}\n")
+            if ev is not None:
+                txt += (f"\nNa média de longo prazo (contando o prêmio principal), cada R$ 1 volta\n"
+                        f"{reais(ev)}: o custo esperado do bolão no período é de\n"
+                        f"{reais(s['gasto'] * (1 - ev))}.\n")
+            txt += ("\nLeitura: é o preço da diversão e do sonho. Defina um valor que não faça\n"
+                    "falta; aumentar o número de jogos aumenta o gasto na mesma proporção.")
+            saida.delete("1.0", "end")
+            saida.insert("end", txt)
+
+        tk.Button(topo, text="Simular", command=simular, font=("Segoe UI", 9, "bold")).pack(side="left")
+        simular()
 
     # ---------- apostas ----------
 
