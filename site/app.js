@@ -30,6 +30,7 @@ const S = {
   geral: null,
   ultimos: null, // {modo, jogos, fixos, marcados: Set}
   tela: "gerar",
+  caixa: {}, // situação da consulta direta à Caixa
 };
 let IR = { aliquota: 0.30, isencao: 2428.80 };
 
@@ -399,8 +400,9 @@ async function consultarCaixa(caminho) {
       const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 12000);
       const r = await fetch(`${base}/${caminho}`, { cache: "no-store", signal: ctrl.signal });
       clearTimeout(t);
-      if (r.ok) { const j = await r.json(); if (j && j.numero) return j; }
-    } catch (e) { /* tenta o próximo endereço */ }
+      if (r.ok) { const j = await r.json(); if (j && j.numero) return j; S.caixa.erro = "resposta vazia"; }
+      else S.caixa.erro = `a Caixa respondeu ${r.status}`;
+    } catch (e) { S.caixa.erro = e.name === "AbortError" ? "a Caixa demorou demais" : "sem conexão com a Caixa"; }
   }
   return null;
 }
@@ -453,8 +455,12 @@ async function atualizarDaCaixa(m) {
   return true;
 }
 async function atualizarTudoDaCaixa() {
-  const ok = await Promise.all(MODOS.map((m) => atualizarDaCaixa(m).catch(() => false)));
-  if (!ok.some(Boolean)) return;
+  if (S.caixa.estado === "consultando") return;
+  S.caixa = { estado: "consultando", quando: Date.now() };
+  mostrarPainel();
+  const ok = await Promise.all(MODOS.map((m) => atualizarDaCaixa(m).catch((e) => { S.caixa.erro = String(e); return false; })));
+  S.caixa.estado = ok.some(Boolean) ? "ok" : "falhou";
+  S.caixa.hora = agoraTxt().slice(-5);
   marcarViradaSozinho();
   mostrarPainel();
   conferirAoAbrir();
@@ -491,10 +497,13 @@ function mostrarPainel() {
     }
   }
   $("p-retorno").textContent = ret;
-  $("p-atualizado").innerHTML = (d.atualizado_em ? `Dados da Caixa de ${esc(d.atualizado_em)}` : "Dados salvos") +
-    " • atualiza sozinho várias vezes ao dia • " +
-    `<a href="#" id="recarregar" style="color:#fff">recarregar</a>`;
-  $("recarregar").onclick = (e) => { e.preventDefault(); location.reload(); };
+  const cx = S.caixa;
+  const situacao = cx.estado === "consultando" ? "Consultando a Caixa..."
+    : cx.estado === "ok" && d.fonte === "Caixa (pelo navegador)" ? `Conferido na Caixa às ${cx.hora}`
+    : cx.estado === "falhou" ? `Não consegui consultar a Caixa (${esc(cx.erro || "erro")}). Dados de ${esc(d.atualizado_em || "—")}`
+    : (d.atualizado_em ? `Dados de ${esc(d.atualizado_em)}` : "Dados salvos");
+  $("p-atualizado").innerHTML = `${situacao} • <a href="#" id="recarregar" style="color:#fff">atualizar agora</a>`;
+  $("recarregar").onclick = (e) => { e.preventDefault(); atualizarTudoDaCaixa(); };
   $("linha-virada").hidden = S.modo !== "megasena";
   $("fixos").value = (LSget("fixos", {})[S.modo]) || "";
   explicar();
@@ -979,6 +988,10 @@ async function iniciar() {
   contarCarrinho();
   conferirAoAbrir();
   atualizarTudoDaCaixa();
+  // no celular o app fica aberto em segundo plano: ao voltar para ele, consulta de novo
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && Date.now() - (S.caixa.quando || 0) > 60000) atualizarTudoDaCaixa();
+  });
 }
 
 iniciar();
