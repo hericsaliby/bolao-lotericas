@@ -387,6 +387,81 @@ async function carregar() {
   }));
 }
 
+// O GitHub (que gera dados/*.json) é bloqueado pela Caixa e a cópia pública às vezes
+// para de atualizar. O celular não é bloqueado e a Caixa libera a consulta pelo
+// navegador: então o próprio site busca ali o último concurso e o próximo sorteio.
+const CAIXA_API = ["https://servicebus2.caixa.gov.br/portaldeloterias/api",
+                   "https://servicebus3.caixa.gov.br/portaldeloterias/api"];
+
+async function consultarCaixa(caminho) {
+  for (const base of CAIXA_API) {
+    try {
+      const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 12000);
+      const r = await fetch(`${base}/${caminho}`, { cache: "no-store", signal: ctrl.signal });
+      clearTimeout(t);
+      if (r.ok) { const j = await r.json(); if (j && j.numero) return j; }
+    } catch (e) { /* tenta o próximo endereço */ }
+  }
+  return null;
+}
+function lerCaixa(j) {
+  const faixas = {};
+  for (const p of j.listaRateioPremio || []) {
+    const m = /(\d+)\s*acerto/i.exec(p.descricaoFaixa || "");
+    if (m) faixas[m[1]] = [p.numeroDeGanhadores || 0, p.valorPremio || 0];
+  }
+  return { num: +j.numero, dezenas: j.listaDezenas.map(Number).sort((a, b) => a - b), faixas };
+}
+function incluirConcurso(d, c) {
+  if (!d.resMap.has(c.num)) {
+    d.resultados.push([c.num, c.dezenas]);
+    d.resultados.sort((a, b) => a[0] - b[0]);
+    d.sorteados.add(chave(c.dezenas));
+  }
+  d.resMap.set(c.num, c.dezenas);
+  if (Object.keys(c.faixas).length) d.premios_recentes[c.num] = c.faixas;
+}
+async function atualizarDaCaixa(m) {
+  const d = S.dados[m];
+  const j = await consultarCaixa(m);
+  if (!j) return false;
+  const c = lerCaixa(j);
+  const antes = d.ultimo.concurso;
+  // concursos que faltam entre o arquivo e o último (no máximo os 10 mais recentes)
+  for (let n = Math.max(antes + 1, c.num - 10); n < c.num; n++) {
+    const x = await consultarCaixa(`${m}/${n}`);
+    if (x) incluirConcurso(d, lerCaixa(x));
+  }
+  incluirConcurso(d, c);
+  if (c.num >= antes) d.ultimo = { concurso: c.num, dezenas: new Set(c.dezenas) };
+  d.info = {
+    ultimo: c.num, data_ultimo: j.dataApuracao, dezenas_ultimo: c.dezenas,
+    proximo: j.numeroConcursoProximo, data: j.dataProximoConcurso,
+    valor: j.valorEstimadoProximoConcurso, acumulou: j.acumulado,
+  };
+  // retorno por real com o prêmio novo (ganhadores esperados e faixas fixas não mudam)
+  const valor = d.info.valor || 0, prox = parseData(d.info.data);
+  const ehVirada = m === "megasena" && prox && prox.getDate() === 31 && prox.getMonth() === 11;
+  const recalcular = (ctx) => {
+    if (!ctx || !valor) return;
+    ctx.premio = valor; ctx.premio_referencia = null;
+    ctx.ev_por_real = valorEsperado(d.cfg, valor, ctx.lam, ctx.valores).por_real;
+  };
+  if (ehVirada) recalcular(d.ctx.virada); else recalcular(d.ctx.normal);
+  d.atualizado_em = agoraTxt();
+  d.fonte = "Caixa (pelo navegador)";
+  return true;
+}
+async function atualizarTudoDaCaixa() {
+  const ok = await Promise.all(MODOS.map((m) => atualizarDaCaixa(m).catch(() => false)));
+  if (!ok.some(Boolean)) return;
+  marcarViradaSozinho();
+  mostrarPainel();
+  conferirAoAbrir();
+  if (S.tela === "apostas") mostrarApostas();
+  if (S.tela === "carrinho") mostrarCarrinho();
+}
+
 // ---------- tela: painel e opções ----------
 
 function viradaAtiva() { return S.modo === "megasena" && $("virada").checked; }
@@ -903,6 +978,7 @@ async function iniciar() {
   mostrarPainel();
   contarCarrinho();
   conferirAoAbrir();
+  atualizarTudoDaCaixa();
 }
 
 iniciar();
