@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gerador do Bolão</title>
+<meta name="description" content="Gera jogos para o bolão da Mega-Sena, Lotofácil e Quina fugindo dos números que o público mais aposta.">
+<meta name="theme-color" content="#209869">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bolão">
+<link rel="stylesheet" href="style.css?v=20261207">
+</head>
+<body>
+<header id="topo">
+  <div class="abas" role="tablist">
+    <button data-modo="megasena" role="tab">Mega-Sena</button>
+    <button data-modo="lotofacil" role="tab">Lotofácil</button>
+    <button data-modo="quina" role="tab">Quina</button>
+  </div>
+  <div id="painel">
+    <div id="p-proximo">Carregando resultados...</div>
+    <div id="p-premio"></div>
+    <div id="p-ultimo"></div>
+    <div id="p-retorno"></div>
+    <div id="p-atualizado"></div>
+  </div>
+</header>
+
+<div id="aviso" hidden></div>
+
+<main>
+  <!-- GERAR -->
+  <section id="tela-gerar" class="tela">
+    <div class="cartao">
+      <div class="linha">
+        <label>Jogos</label>
+        <div class="contador">
+          <button type="button" id="menos" aria-label="Menos jogos">−</button>
+          <input id="qtd" type="number" inputmode="numeric" min="1" max="50" value="4">
+          <button type="button" id="mais" aria-label="Mais jogos">+</button>
+        </div>
+      </div>
+      <div class="linha">
+        <label for="estilo">Estilo</label>
+        <select id="estilo">
+          <option value="populares">Evitar números populares (recomendado)</option>
+          <option value="aleatorio">Totalmente aleatório</option>
+        </select>
+      </div>
+      <label class="marcar"><input type="checkbox" id="espalhar" checked> Espalhar os jogos</label>
+      <label class="marcar virada" id="linha-virada"><input type="checkbox" id="virada"> Mega da Virada</label>
+      <div class="linha coluna">
+        <label for="fixos">Meus números <small>(opcional: entram em todos os jogos)</small></label>
+        <div class="fixos">
+          <input id="fixos" inputmode="numeric" placeholder="ex.: 07 13 22" autocomplete="off">
+          <button type="button" id="btn-volante">Volante</button>
+          <button type="button" id="btn-limpar" class="leve">Limpar</button>
+        </div>
+      </div>
+      <div id="explica" class="explica"></div>
+      <button id="btn-gerar" class="principal">GERAR JOGOS</button>
+    </div>
+    <div id="saida"></div>
+  </section>
+
+  <!-- CARRINHO -->
+  <section id="tela-carrinho" class="tela" hidden>
+    <div class="cartao"><h2>Carrinho</h2><div id="carrinho"></div></div>
+  </section>
+
+  <!-- APOSTAS -->
+  <section id="tela-apostas" class="tela" hidden>
+    <div class="cartao"><h2>Minhas apostas</h2><div id="apostas"></div></div>
+    <div class="cartao">
+      <h3 id="man-titulo">Adicionar jogos feitos fora do app</h3>
+      <p class="nota">Jogos da lotérica ou do app da Caixa (pode ter mais números, ex.: 7 na Mega). Um jogo por linha.</p>
+      <div class="linha"><label for="man-concurso">Concurso</label><input id="man-concurso" inputmode="numeric"></div>
+      <textarea id="man-jogos" rows="4" placeholder="01 05 12 33 41 58&#10;03 08 19 27 44 50 59"></textarea>
+      <div id="man-erro" class="erro"></div>
+      <button id="btn-manual">Adicionar</button>
+    </div>
+  </section>
+
+  <!-- ESTATÍSTICAS -->
+  <section id="tela-estatisticas" class="tela" hidden>
+    <div id="estatisticas"></div>
+  </section>
+
+  <!-- ORÇAMENTO -->
+  <section id="tela-orcamento" class="tela" hidden>
+    <div class="cartao">
+      <h2>Orçamento do bolão</h2>
+      <div class="linha"><label for="o-jogos">Jogos por concurso</label><input id="o-jogos" type="number" inputmode="numeric" min="1" max="200" value="4"></div>
+      <div class="linha"><label for="o-semana">Concursos por semana</label><input id="o-semana" type="number" inputmode="numeric" min="1" max="7" value="3"></div>
+      <div class="linha"><label for="o-semanas">Semanas</label><input id="o-semanas" type="number" inputmode="numeric" min="1" max="520" value="52"></div>
+      <button id="btn-simular" class="principal">Simular</button>
+    </div>
+    <div id="orcamento"></div>
+  </section>
+</main>
+
+<div id="barra-jogos" hidden>
+  <button id="btn-carrinho-add">Pôr no carrinho</button>
+  <button id="btn-compartilhar">Enviar no WhatsApp</button>
+</div>
+
+<nav id="menu">
+  <button data-tela="gerar" class="ativo"><span>🎲</span>Gerar</button>
+  <button data-tela="carrinho"><span>🛒</span>Carrinho<b id="n-carrinho"></b></button>
+  <button data-tela="apostas"><span>🎟️</span>Apostas</button>
+  <button data-tela="estatisticas"><span>📊</span>Estatísticas</button>
+  <button data-tela="orcamento"><span>💰</span>Orçamento</button>
+</nav>
+
+<dialog id="volante">
+  <h3 id="vol-titulo">Escolha seus números</h3>
+  <div id="vol-grade"></div>
+  <div id="vol-info" class="nota"></div>
+  <div class="botoes"><button id="vol-limpar" class="leve">Limpar</button><button id="vol-ok" class="principal">OK</button></div>
+</dialog>
+
+<dialog id="registrar">
+  <h3>Registrar como apostados</h3>
+  <p id="reg-texto"></p>
+  <div class="linha"><label for="reg-concurso">Concurso</label><input id="reg-concurso" inputmode="numeric"></div>
+  <div id="reg-erro" class="erro"></div>
+  <div class="botoes"><button id="reg-cancelar" class="leve">Cancelar</button><button id="reg-ok" class="principal">Registrar</button></div>
+</dialog>
+
+<div id="toast" hidden></div>
+<script src="app.js?v=20261207"></script>
+</body>
+</html>
