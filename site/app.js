@@ -84,6 +84,13 @@ function parseData(txt) {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(txt || "");
   return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null;
 }
+// a Mega da Virada é sorteada em 31/12 ou, como a de 2025 e a de 2026, já em 01/01
+function dataDaVirada(txt) {
+  const d = parseData(txt);
+  if (!d) return false;
+  const dia = d.getDate(), mes = d.getMonth();
+  return (dia === 31 && mes === 11) || (dia === 1 && mes === 0);
+}
 function descreverData(txt) {
   const d = parseData(txt);
   if (!d) return txt || "—";
@@ -128,6 +135,28 @@ function valorEsperado(cfg, premio, lam, valores, F = 1, rel = 1) {
   }
   return { total, por_real: total / cfg.preco };
 }
+// chance de o próximo sorteio acertar pelo menos `alvo` números de um jogo com `tam` números
+function chanceMinima(cfg, tam, alvo) {
+  const total = cfg.ate - cfg.de + 1;
+  let p = 0;
+  for (let a = alvo; a <= Math.min(tam, cfg.sorteio); a++) {
+    p += comb(tam, a) * comb(total - tam, cfg.sorteio - a) / comb(total, cfg.sorteio);
+  }
+  return p;
+}
+function menorFaixa(cfg) { return Math.min(...Object.keys(cfg.faixas).map(Number)); }
+// um jogo com mais números equivale a todos os jogos simples que cabem dentro dele
+function simplesDe(jogo, cfg) {
+  if (jogo.length === cfg.aposta) return [jogo];
+  const out = [], atual = [];
+  (function passo(i) {
+    if (atual.length === cfg.aposta) { out.push(atual.slice()); return; }
+    for (let j = i; j <= jogo.length - (cfg.aposta - atual.length); j++) {
+      atual.push(jogo[j]); passo(j + 1); atual.pop();
+    }
+  })(0);
+  return out;
+}
 function divisao(d, jogo) {
   const m = d.modelo;
   if (!m) return 1;
@@ -158,12 +187,13 @@ function sorteioComPeso(pesos, k) {
   return escolhidos;
 }
 
-function gerarBolao(d, quantidade, estilo, espalhar, fixos, rigor) {
+// tamanho: quantos números em cada jogo; previos: jogos já escolhidos para o mesmo bolão
+function gerarBolao(d, quantidade, estilo, espalhar, fixos, rigor, tamanho = d.cfg.aposta, previos = []) {
   const cfg = d.cfg;
-  const usados = new Set(LSget("gerados." + d.modo, []));
+  const usados = new Set(LSget("gerados." + d.modo, []).concat(previos.map(chave)));
   const livres = [];
   for (let n = cfg.de; n <= cfg.ate; n++) if (!fixos.includes(n)) livres.push(n);
-  const faltam = cfg.aposta - fixos.length;
+  const faltam = tamanho - fixos.length;
   const usarModelo = estilo === "populares" && d.modelo;
   const filtrarSeq = estilo === "populares" && cfg.aposta <= 6 && !temSequencia(fixos);
   let pesos = null;
@@ -173,7 +203,14 @@ function gerarBolao(d, quantidade, estilo, espalhar, fixos, rigor) {
     pesos = new Map(livres.map((n) => [n, Math.exp(-escala * (d.modelo.pesos[n] - topo))]));
   }
   const tentativas = cfg.aposta <= 15 ? 600 : 250;
-  const escolhidos = [], conjuntos = [];
+  const semFixos = (c) => new Set(c.filter((n) => !fixos.includes(n)));
+  const escolhidos = [], conjuntos = previos.map(semFixos), feitos = previos.map((j) => new Set(j));
+  // com jogos maiores: não pagar duas vezes a mesma combinação nem repetir uma já sorteada
+  const aproveita = (c) => {
+    if (tamanho === cfg.aposta && !previos.length) return true;
+    if (feitos.some((f) => c.filter((n) => f.has(n)).length >= cfg.aposta)) return false;
+    return tamanho === cfg.aposta || !simplesDe(c, cfg).some((x) => d.sorteados.has(chave(x)));
+  };
   let semNovo = 0;
   while (escolhidos.length < quantidade && semNovo < 8) {
     const cands = new Map();
@@ -204,9 +241,11 @@ function gerarBolao(d, quantidade, estilo, espalhar, fixos, rigor) {
     } else {
       lista = amostra(lista, lista.length);
     }
-    const c = lista[0];
+    const c = lista.find(aproveita);
+    if (!c) { semNovo++; continue; }
     escolhidos.push(c);
-    conjuntos.push(new Set(c.filter((n) => !fixos.includes(n))));
+    feitos.push(new Set(c));
+    conjuntos.push(semFixos(c));
     usados.add(chave(c));
   }
   return escolhidos;
@@ -214,10 +253,9 @@ function gerarBolao(d, quantidade, estilo, espalhar, fixos, rigor) {
 
 function avaliarBolao(d, jogos) {
   const cfg = d.cfg, total = cfg.ate - cfg.de + 1, n = jogos.length;
-  const alvo = Math.min(...Object.keys(cfg.faixas).map(Number).filter((a) => a > 0));
-  let p1 = 0;
-  for (let a = alvo; a <= cfg.sorteio; a++) p1 += chanceFaixa(cfg, a);
-  const chanceAcaso = 1 - Math.pow(1 - p1, n);
+  const alvo = menorFaixa(cfg);
+  const simples = jogos.flatMap((j) => simplesDe(j, cfg));
+  const chanceAcaso = 1 - jogos.reduce((p, j) => p * (1 - chanceMinima(cfg, j.length, alvo)), 1);
   const nSim = Math.min(100000, Math.max(20000, Math.floor(3e6 / Math.max(1, Math.floor(n * cfg.aposta / 6)))));
   const nums = []; for (let x = cfg.de; x <= cfg.ate; x++) nums.push(x);
   const marca = new Int32Array(cfg.ate + 1);
@@ -246,8 +284,9 @@ function avaliarBolao(d, jogos) {
   }
   const r = {
     jogos: n,
+    chance_principal: simples.length * chanceFaixa(cfg, cfg.sorteio),
     distintos: new Set(jogos.flat()).size,
-    distintos_acaso: Math.round(total * (1 - Math.pow(1 - cfg.aposta / total, n))),
+    distintos_acaso: Math.round(total * (1 - jogos.reduce((p, j) => p * (1 - j.length / total), 1))),
     total_numeros: total,
     maior_repeticao: maiorRep,
     chance, chance_acaso: chanceAcaso,
@@ -255,10 +294,11 @@ function avaliarBolao(d, jogos) {
     faixa: cfg.faixas[alvo],
   };
   if (d.modelo) {
-    r.premio_medio = jogos.reduce((s, j) => s + 1 / divisao(d, j), 0) / n;
+    const ns = simples.length;
+    r.premio_medio = simples.reduce((s, j) => s + 1 / divisao(d, j), 0) / ns;
     const lam = d.ganhadores_por_concurso;
     if (lam != null) {
-      r.sozinho = jogos.reduce((s, j) => s + Math.exp(-lam * divisao(d, j)), 0) / n;
+      r.sozinho = simples.reduce((s, j) => s + Math.exp(-lam * divisao(d, j)), 0) / ns;
       r.sozinho_comum = Math.exp(-lam);
     }
   }
@@ -268,6 +308,7 @@ function avaliarBolao(d, jogos) {
 function decisaoBolao(d, jogos, ctx) {
   if (!ctx || !ctx.premio || !d.modelo) return null;
   const cfg = d.cfg;
+  jogos = jogos.flatMap((j) => simplesDe(j, cfg));
   const F = jogos.reduce((s, j) => s + divisao(d, j), 0) / jogos.length;
   const rel = jogos.reduce((s, j) => s + 1 / divisao(d, j), 0) / jogos.length;
   const fatia = (f) => (1 - Math.exp(-ctx.lam * f)) / (ctx.lam * f);
@@ -442,8 +483,8 @@ async function atualizarDaCaixa(m) {
     valor: j.valorEstimadoProximoConcurso, acumulou: j.acumulado,
   };
   // retorno por real com o prêmio novo (ganhadores esperados e faixas fixas não mudam)
-  const valor = d.info.valor || 0, prox = parseData(d.info.data);
-  const ehVirada = m === "megasena" && prox && prox.getDate() === 31 && prox.getMonth() === 11;
+  const valor = d.info.valor || 0;
+  const ehVirada = m === "megasena" && dataDaVirada(d.info.data);
   const recalcular = (ctx) => {
     if (!ctx || !valor) return;
     ctx.premio = valor; ctx.premio_referencia = null;
@@ -507,6 +548,7 @@ function mostrarPainel() {
   $("linha-virada").hidden = S.modo !== "megasena";
   $("fixos").value = (LSget("fixos", {})[S.modo]) || "";
   explicar();
+  mostrarSugestao();
 }
 
 function lerFixos(texto, cfg) {
@@ -547,30 +589,115 @@ function salvarFixos() {
   explicar();
 }
 
+// ---------- quanto gastar: sugestão de jogos ----------
+
+const MAX_BILHETES = 50, MAX_SIMPLES_POR_JOGO = 1000;
+
+function lerValor(txt) {
+  let t = String(txt || "").replace(/[R$\s]/g, "");
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const v = /^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : NaN;
+  return v > 0 ? v : null;
+}
+const umEm = (p) => "1 em " + Math.round(1 / p).toLocaleString("pt-BR");
+const cota = (valor, pessoas) => Math.ceil(valor * 100 / pessoas - 1e-6) / 100;
+
+// Formas de gastar o valor. Cada uma começa pelos maiores jogos do tamanho pedido e
+// usa o troco em jogos menores. A primeira é só com jogos simples, quando couber.
+function opcoesPorValor(cfg, valor) {
+  const alvo = menorFaixa(cfg), opcoes = [];
+  const combos = Math.floor(valor / cfg.preco + 1e-9);
+  for (let maior = cfg.aposta; maior <= cfg.max_aposta; maior++) {
+    const vale = comb(maior, cfg.aposta);
+    if (vale > combos || vale > MAX_SIMPLES_POR_JOGO) break;
+    const partes = [];
+    let resto = combos;
+    for (let t = maior; t >= cfg.aposta; t--) {
+      const q = Math.floor(resto / comb(t, cfg.aposta));
+      if (q) { partes.push([t, q]); resto -= q * comb(t, cfg.aposta); }
+    }
+    const bilhetes = partes.reduce((s, [, q]) => s + q, 0);
+    if (bilhetes > MAX_BILHETES) continue;
+    opcoes.push({
+      partes, bilhetes, combos, custo: combos * cfg.preco,
+      principal: combos * chanceFaixa(cfg, cfg.sorteio),
+      algum: 1 - partes.reduce((p, [t, q]) => p * Math.pow(1 - chanceMinima(cfg, t, alvo), q), 1),
+    });
+  }
+  return opcoes.sort((a, b) => b.algum - a.algum).slice(0, 3);
+}
+function descreverPartes(cfg, partes) {
+  return partes.map(([t, q]) => `${plural(q, "jogo")} de ${t} números`).join(" + ");
+}
+
+function mostrarSugestao() {
+  const cfg = S.dados[S.modo].cfg, el = $("sugestao");
+  const texto = $("s-valor").value.trim();
+  const pessoas = Math.max(1, Math.min(100, parseInt($("s-pessoas").value, 10) || 1));
+  LSset("sugestao", { valor: texto, pessoas });
+  if (!texto) { el.innerHTML = ""; return; }
+  const valor = lerValor(texto);
+  if (!valor) { el.innerHTML = '<p class="erro">Digite só o valor, por exemplo 100.</p>'; return; }
+  if (valor < cfg.preco) { el.innerHTML = `<p class="erro">O jogo mais barato da ${cfg.nome} custa ${reais(cfg.preco)}.</p>`; return; }
+  const ops = opcoesPorValor(cfg, valor);
+  if (!ops.length) { el.innerHTML = `<p class="erro">Esse valor daria mais de ${MAX_BILHETES} bilhetes. Digite um valor menor.</p>`; return; }
+  const melhor = ops[0], principal = nomePrincipal(cfg), faixa = cfg.faixas[menorFaixa(cfg)];
+  const sobra = valor - melhor.custo;
+  const h = [`<p>Com ${reais(valor)} dá para gastar <b>${reais(melhor.custo)}</b>${sobra >= 0.005 ? ` (sobram ${reais(sobra)})` : ""}` +
+    (pessoas > 1 ? `: <b>${reais(cota(melhor.custo, pessoas))} para cada um</b> dos ${pessoas}.` : ".") + "</p>"];
+  h.push(`<p>Chance d${principal}: <b>${umEm(melhor.principal)}</b>${ops.length > 1 ? ", igual em todas as opções" : ""}.</p>`);
+  ops.forEach((o, i) => {
+    h.push(`<div class="opcao${i ? "" : " melhor"}">${i || ops.length < 2 ? "" : '<div class="selo">Recomendado</div>'}
+      <b>${descreverPartes(cfg, o.partes)}</b>
+      <div>Chance de algum prêmio (${faixa} ou mais): <b>${umEmOuPct(o.algum)}</b></div>
+      <button type="button" data-op="${i}"${i ? "" : ' class="principal"'}>Gerar ${plural(o.bilhetes, "jogo")}</button></div>`);
+  });
+  if (ops.length > 1) {
+    h.push(melhor.partes[0][0] === cfg.aposta
+      ? `<p class="nota">Por que jogos simples: um jogo de ${cfg.aposta + 1} números custa o mesmo que ${comb(cfg.aposta + 1, cfg.aposta)} simples e dá a mesma chance d${principal}. Separados, os simples cobrem mais números e saem sem nada menos vezes. Vantagem dos maiores: quando acertam, pagam vários prêmios de uma vez. E, com menos bilhetes, o app consegue usar só os números menos apostados, o que pode aumentar a sua parte se ganhar. Gere as opções e compare em "VALE A PENA?".</p>`
+      : `<p class="nota">Só com jogos simples passaria de ${MAX_BILHETES} bilhetes, então a sugestão usa jogos com mais números. A chance d${principal} é a mesma.</p>`);
+  }
+  h.push(pessoas > 1
+    ? `<p class="nota">Bolão de ${pessoas}: o grupo tem a chance de todos os jogos juntos, e o prêmio é dividido por ${pessoas}.</p>`
+    : '<p class="nota">Em bolão, a chance cresce com o valor somado do grupo, e o prêmio é dividido entre todos.</p>');
+  el.innerHTML = h.join("");
+  el.querySelectorAll("button[data-op]").forEach((b) => { b.onclick = () => gerar(ops[+b.dataset.op], pessoas, b); });
+}
+const umEmOuPct = (p) => p >= 0.1 ? pct0(Math.min(p, 0.99)) : umEm(p);
+
 // ---------- gerar ----------
 
-function gerar() {
+// sem opção: usa a quantidade digitada; com opção (sugestão por valor): os jogos dela
+function gerar(opcao = null, pessoas = 1, botao = $("btn-gerar")) {
   const d = S.dados[S.modo], cfg = d.cfg;
   let fixos;
   try { fixos = lerFixos($("fixos").value, cfg); } catch (e) { alert(e.message); return; }
-  const qtd = Math.max(1, Math.min(50, parseInt($("qtd").value, 10) || 4));
-  $("qtd").value = qtd;
+  let qtd = opcao && opcao.bilhetes;
+  if (!opcao) {
+    qtd = Math.max(1, Math.min(50, parseInt($("qtd").value, 10) || 4));
+    $("qtd").value = qtd;
+  }
+  const partes = opcao ? opcao.partes : [[cfg.aposta, qtd]];
   const estilo = $("estilo").value, espalhar = $("espalhar").checked, virada = viradaAtiva();
-  const btn = $("btn-gerar");
+  const btn = botao, rotulo = btn.textContent;
   btn.disabled = true; btn.textContent = "GERANDO...";
   setTimeout(() => {
     try {
-      const jogos = gerarBolao(d, qtd, estilo, espalhar, fixos, virada ? 0.35 : 0.10);
+      const jogos = [];
+      for (const [tam, q] of partes) {
+        jogos.push(...gerarBolao(d, q, estilo, espalhar, fixos, virada ? 0.35 : 0.10, tam, jogos.slice()));
+      }
       if (!jogos.length) throw new Error('Com esses números fixos não sobrou nenhum jogo novo (todos já foram gerados ou sorteados). Tire um ou mais números de "Meus números".');
       const g = LSget("gerados." + S.modo, []);
       LSset("gerados." + S.modo, g.concat(jogos.map(chave)).slice(-5000));
       const av = avaliarBolao(d, jogos);
       av.decisao = decisaoBolao(d, jogos, ctxAtual());
-      S.ultimos = { modo: S.modo, jogos, fixos, marcados: new Set(), estilo, espalhar, pedidos: qtd, av, quando: agoraTxt() };
+      S.ultimos = { modo: S.modo, jogos, fixos, marcados: new Set(), estilo, espalhar, pedidos: qtd, pessoas, av, quando: agoraTxt() };
       mostrarJogos();
       $("saida").scrollIntoView({ behavior: "smooth" });
     } catch (e) { alert(e.message); }
-    btn.disabled = false; btn.textContent = "GERAR JOGOS";
+    btn.disabled = false; btn.textContent = rotulo;
   }, 30);
 }
 
@@ -583,12 +710,14 @@ function mostrarJogos() {
   h.push('<div class="cartao">');
   h.push(`<div class="topo-jogos"><h2>${cfg.nome}${dec && dec.virada ? " — Virada" : ""}</h2><span class="nota">${u.quando}</span></div>`);
   h.push(`<div class="nota">${NOME_ESTILO[u.estilo]}${u.espalhar ? ", espalhados" : ""}</div>`);
+  const custo = custoJogos(u.jogos, cfg), maiores = u.jogos.some((j) => j.length > cfg.aposta);
+  h.push(`<p><b>${plural(u.jogos.length, "jogo")} • ${reais(custo)}</b>${u.pessoas > 1 ? ` • ${u.pessoas} pessoas, ${reais(cota(custo, u.pessoas))} cada` : ""}</p>`);
   if (u.fixos.length) h.push(`<p class="bom">Seus números em todos os jogos: ${u.fixos.map(dd).join(" ")} (bolinha cheia)</p>`);
   if (u.jogos.length < u.pedidos) h.push(`<p>Só deu para gerar ${u.jogos.length} de ${u.pedidos} jogos novos com esses números fixos.</p>`);
   h.push(`<div class="legenda"><span>Amarelo = saiu no último sorteio (concurso ${d.ultimo.concurso}):</span>${bolas([...saiu].sort((a, b) => a - b), { saiu })}</div>`);
   h.push(`<label class="marcar"><input type="checkbox" id="marcar-todos"${u.marcados.size === u.jogos.length ? " checked" : ""}> Marcar todos</label>`);
   u.jogos.forEach((j, i) => {
-    h.push(`<label class="jogo"><input type="checkbox" data-i="${i}"${u.marcados.has(i) ? " checked" : ""}><span class="rot">Jogo ${i + 1}</span>${bolas(j, { saiu, fixos })}</label>`);
+    h.push(`<label class="jogo"><input type="checkbox" data-i="${i}"${u.marcados.has(i) ? " checked" : ""}><span class="rot">Jogo ${i + 1}${maiores ? `<br>${j.length} nºs` : ""}</span>${bolas(j, { saiu, fixos })}</label>`);
   });
   h.push("</div>");
 
@@ -606,6 +735,7 @@ function mostrarJogos() {
 
   h.push('<div class="cartao"><h3>RESUMO DO BOLÃO</h3><ul class="bloco">');
   h.push(`<li>Números diferentes usados: ${av.distintos} de ${av.total_numeros} (jogos ao acaso usariam ~${av.distintos_acaso})</li>`);
+  h.push(`<li>Chance d${nomePrincipal(cfg)} com o bolão todo: ${umEm(av.chance_principal)}</li>`);
   if (av.jogos > 1) h.push(`<li>Máximo de números repetidos entre dois jogos: ${av.maior_repeticao}</li>`);
   const comp = av.diferenca_real ? `jogos ao acaso: ${porcentagem(av.chance_acaso)}` : "igual a jogos ao acaso";
   h.push(`<li${av.diferenca_real && av.chance > av.chance_acaso ? ' class="bom"' : ""}>Chance de pelo menos um prêmio (${av.faixa} ou mais): ${porcentagem(av.chance)} (${comp})</li>`);
@@ -615,7 +745,7 @@ function mostrarJogos() {
   }
   h.push('<li class="bom">✔ Nenhum repete jogo já sorteado nem jogo gerado antes neste aparelho.</li></ul></div>');
 
-  h.push(`<div class="cartao"><h3>CHANCE REAL DE CADA JOGO NO PRÓXIMO SORTEIO</h3>${tabelaChances(cfg)}
+  h.push(`<div class="cartao"><h3>CHANCE REAL DE CADA JOGO${maiores ? " SIMPLES" : ""} NO PRÓXIMO SORTEIO</h3>${tabelaChances(cfg)}
     <p class="nota">Igual para qualquer jogo: sorteio não tem memória. O que muda com a escolha dos números é com quantas pessoas o prêmio é dividido.</p></div>`);
   $("saida").innerHTML = h.join("");
   $("marcar-todos").onchange = (e) => {
@@ -652,13 +782,15 @@ function barraJogos() {
   $("btn-compartilhar").textContent = n ? `Enviar ${n} (WhatsApp)` : "Enviar todos (WhatsApp)";
 }
 
-function textoWhatsapp(modo, jogos) {
+function textoWhatsapp(modo, jogos, pessoas = 1) {
   const d = S.dados[modo], cfg = d.cfg, info = d.info || {};
   const l = [`*Bolão ${cfg.nome}*` + (info.proximo ? ` — concurso ${info.proximo} (${descreverData(info.data)})` : "")];
   if (info.valor) l.push(`Prêmio estimado: ${reais(info.valor)}${info.acumulou ? " (acumulou!)" : ""}`);
   l.push("");
   jogos.forEach((j, i) => l.push(`Jogo ${dd(i + 1)}: ${j.map(dd).join(" ")}`));
-  l.push("", `${plural(jogos.length, "jogo")} • ${reais(custoJogos(jogos, cfg))}`);
+  const custo = custoJogos(jogos, cfg);
+  l.push("", `${plural(jogos.length, "jogo")} • ${reais(custo)}`);
+  if (pessoas > 1) l.push(`${pessoas} pessoas • ${reais(cota(custo, pessoas))} cada`);
   return l.join("\n");
 }
 async function compartilhar(texto) {
@@ -866,7 +998,7 @@ function mostrarEstatisticas() {
 function prepararOrcamento() {
   const d = S.dados[S.modo];
   $("o-semana").value = d.cfg.concursos_semana;
-  if (S.ultimos && S.ultimos.modo === S.modo) $("o-jogos").value = S.ultimos.jogos.length;
+  if (S.ultimos && S.ultimos.modo === S.modo) $("o-jogos").value = Math.min(200, Math.round(custoJogos(S.ultimos.jogos, d.cfg) / d.cfg.preco));
   $("orcamento").innerHTML = "";
 }
 function simular() {
@@ -949,8 +1081,7 @@ function trocarModo(m) {
 }
 function marcarViradaSozinho() {
   const info = S.dados.megasena.info || {};
-  const d = parseData(info.data);
-  if (d && d.getDate() === 31 && d.getMonth() === 11 && LSget("virada_auto", "") !== info.data) {
+  if (dataDaVirada(info.data) && LSget("virada_auto", "") !== info.data) {
     LSset("virada_auto", info.data);
     $("virada").checked = true;
   }
@@ -972,12 +1103,20 @@ async function iniciar() {
   $("fixos").oninput = salvarFixos;
   $("btn-volante").onclick = abrirVolante;
   $("btn-limpar").onclick = () => { $("fixos").value = ""; salvarFixos(); };
-  $("btn-gerar").onclick = gerar;
+  $("btn-gerar").onclick = () => gerar();
+  const sug = LSget("sugestao", {});
+  $("s-valor").value = sug.valor || "";
+  $("s-pessoas").value = sug.pessoas || 1;
+  $("s-valor").oninput = mostrarSugestao;
+  $("s-pessoas").oninput = mostrarSugestao;
+  const mudarPessoas = (x) => { $("s-pessoas").value = Math.max(1, Math.min(100, (+$("s-pessoas").value || 1) + x)); mostrarSugestao(); };
+  $("s-menos").onclick = () => mudarPessoas(-1);
+  $("s-mais").onclick = () => mudarPessoas(1);
   $("btn-carrinho-add").onclick = porNoCarrinho;
   $("btn-compartilhar").onclick = () => {
     const u = S.ultimos; if (!u) return;
     const jogos = u.marcados.size ? [...u.marcados].sort((a, b) => a - b).map((i) => u.jogos[i]) : u.jogos;
-    compartilhar(textoWhatsapp(u.modo, jogos));
+    compartilhar(textoWhatsapp(u.modo, jogos, u.pessoas));
   };
   $("reg-cancelar").onclick = () => $("registrar").close();
   $("btn-manual").onclick = adicionarManual;

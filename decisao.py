@@ -34,14 +34,14 @@ def liquido(premio):
 # ---------- Mega da Virada ----------
 
 def eh_virada(modo, info_proximo):
-    """O próximo concurso da Mega cai em 31/12?"""
+    """O próximo concurso da Mega é o da Virada? (31/12 ou, como em 2025 e 2026, 01/01)"""
     if modo != "megasena" or not info_proximo:
         return False
     try:
         d = datetime.strptime(info_proximo.get("data") or "", "%d/%m/%Y")
     except ValueError:
         return False
-    return d.day == 31 and d.month == 12
+    return (d.day, d.month) in ((31, 12), (1, 1))
 
 
 def concursos_virada(resultados, premios):

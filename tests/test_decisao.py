@@ -50,6 +50,7 @@ class TestVirada(unittest.TestCase):
 
     def test_data_da_virada(self):
         self.assertTrue(X.eh_virada("megasena", {"data": "31/12/2026"}))
+        self.assertTrue(X.eh_virada("megasena", {"data": "01/01/2027"}))
         self.assertFalse(X.eh_virada("megasena", {"data": "30/12/2026"}))
         self.assertFalse(X.eh_virada("quina", {"data": "31/12/2026"}))
 
