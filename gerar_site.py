@@ -10,6 +10,7 @@ várias vezes por dia (.github/workflows/site.yml).
 """
 
 import json
+import re
 import sys
 import textwrap
 from datetime import datetime, timedelta, timezone
@@ -102,7 +103,10 @@ def gerar_modo(modo, baixar=True):
 def main():
     baixar = "--offline" not in sys.argv
     SAIDA.mkdir(parents=True, exist_ok=True)
+    # versão do app.js: o site usa para saber se a página guardada no celular está velha
+    pagina = (SAIDA.parent / "index.html").read_text(encoding="utf-8")
     geral = {"versao": VERSAO, "modos": list(MODOS),
+             "site": re.search(r"app\.js\?v=(\w+)", pagina).group(1),
              "ir": {"aliquota": D.IR_ALIQUOTA, "isencao": D.IR_ISENCAO},
              "gerado_em": datetime.now(BRASILIA).strftime("%d/%m/%Y %H:%M")}
     falhas = 0

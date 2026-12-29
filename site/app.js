@@ -7,6 +7,7 @@
  */
 "use strict";
 
+const VERSAO_SITE = (/[?&]v=(\w+)/.exec(document.currentScript?.src || "") || [])[1];
 const MODOS = ["megasena", "lotofacil", "quina"];
 const EXPLICA_ESTILO = {
   populares: "Usa números que pouca gente aposta (foge de datas de aniversário e sequências). " +
@@ -509,6 +510,13 @@ function simularOrcamento(d, jogosPorConcurso, concursos, sims = 4000) {
 async function carregar() {
   const opc = { cache: "no-cache" };
   S.geral = await (await fetch("dados/geral.json", opc)).json();
+  // página antiga guardada no celular com dados novos: baixa a página nova (uma vez só)
+  if (S.geral.site && S.geral.site !== VERSAO_SITE && sessionStorage.getItem("bolao.recarregou") !== S.geral.site) {
+    sessionStorage.setItem("bolao.recarregou", S.geral.site);
+    await fetch(location.href, { cache: "reload" });
+    location.reload();
+    return new Promise(() => {}); // a página vai recarregar
+  }
   if (S.geral.ir) IR = S.geral.ir;
   await Promise.all(MODOS.map(async (m) => {
     const d = await (await fetch(`dados/${m}.json`, opc)).json();
@@ -1199,10 +1207,8 @@ function trocarModo(m) {
 }
 function marcarViradaSozinho() {
   const info = S.dados.megasena.info || {};
-  if (dataDaVirada(info.data) && LSget("virada_auto", "") !== info.data) {
-    LSset("virada_auto", info.data);
-    $("virada").checked = true;
-  }
+  // marca sempre que o próximo é a Virada, a não ser que a pessoa tenha desmarcado
+  if (dataDaVirada(info.data) && LSget("virada_nao", "") !== info.data) $("virada").checked = true;
 }
 
 async function iniciar() {
@@ -1217,7 +1223,11 @@ async function iniciar() {
   $("mais").onclick = () => { $("qtd").value = Math.min(50, (+$("qtd").value || 0) + 1); };
   $("estilo").onchange = explicar;
   $("espalhar").onchange = explicar;
-  $("virada").onchange = () => { mostrarPainel(); };
+  $("virada").onchange = () => {
+    const data = S.dados.megasena.info?.data;
+    LSset("virada_nao", !$("virada").checked && dataDaVirada(data) ? data : "");
+    mostrarPainel();
+  };
   $("fixos").oninput = salvarFixos;
   $("btn-volante").onclick = abrirVolante;
   $("btn-limpar").onclick = () => { $("fixos").value = ""; salvarFixos(); };
