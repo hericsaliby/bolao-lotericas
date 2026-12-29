@@ -716,7 +716,7 @@ function explicar() {
   $("explica-estilo").innerHTML = `<p>${surpresa ? EXPLICA_SURPRESINHA : EXPLICA_ESTILO[S.modo]}</p>` +
     `<table class="compara"><tr><th>Média com 10 jogos</th><th${cl(false)}>Recomendado</th><th${cl(true)}>Surpresinha</th></tr>` +
     COMPARA_ESTILO[S.modo].map(([o, a, b]) => `<tr><td>${o}</td><td${cl(false)}>${a}</td><td${cl(true)}>${b}</td></tr>`).join("") + "</table>";
-  $("s-estilo").textContent = `Os números saem no estilo ${NOME_ESTILO[S.estilo]} (dá para trocar logo abaixo).`;
+  $("btn-gerar").textContent = `GERAR JOGOS (${NOME_ESTILO[S.estilo]})`;
   const p = [];
   if (viradaAtiva()) p.push("<p>★ Mega da Virada: costuma ter vários ganhadores da sena, então dividir com menos gente vale ainda mais.</p>");
   try {
@@ -801,7 +801,7 @@ function mostrarSugestao() {
     h.push(`<div class="opcao${i ? "" : " melhor"}">${i || ops.length < 2 ? "" : '<div class="selo">Recomendado</div>'}
       <b>${descreverPartes(cfg, o.partes)}</b>
       <div>Chance de algum prêmio (${faixa} ou mais): <b>${umEmOuPct(o.algum)}</b></div>
-      <button type="button" data-op="${i}"${i ? "" : ' class="principal"'}>Gerar ${plural(o.bilhetes, "jogo")}</button></div>`);
+      <button type="button" data-op="${i}"${i ? "" : ' class="principal"'}>Gerar ${plural(o.bilhetes, "jogo")} (${NOME_ESTILO[S.estilo]})</button></div>`);
   });
   if (ops.length > 1) {
     h.push(melhor.partes[0][0] === cfg.aposta
@@ -1256,7 +1256,7 @@ async function iniciar() {
   document.querySelectorAll("#menu button").forEach((b) => { b.onclick = () => irPara(b.dataset.tela); });
   $("menos").onclick = () => { $("qtd").value = Math.max(1, (+$("qtd").value || 1) - 1); };
   $("mais").onclick = () => { $("qtd").value = Math.min(50, (+$("qtd").value || 0) + 1); };
-  document.querySelectorAll("#estilos button").forEach((b) => { b.onclick = () => { S.estilo = b.dataset.estilo; explicar(); }; });
+  document.querySelectorAll("#estilos button").forEach((b) => { b.onclick = () => { S.estilo = b.dataset.estilo; explicar(); mostrarSugestao(); }; });
   $("virada").onchange = mostrarPainel;
   $("fixos").oninput = salvarFixos;
   $("btn-volante").onclick = abrirVolante;

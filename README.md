@@ -99,7 +99,7 @@ flowchart LR
 - **Estatística:** regressão aditiva com regularização para separar o "peso" de cada
   número, validação fora da amostra, backtest de estratégias e simulação de Monte
   Carlo com teste de significância antes de mostrar qualquer diferença.
-- **Engenharia:** módulos separados por responsabilidade, 42 testes automáticos
+- **Engenharia:** módulos separados por responsabilidade, 48 testes automáticos
   rodando no GitHub Actions a cada envio, `.exe` com PyInstaller e aviso automático de
   versão nova.
 - **Produto:** feito para colegas não técnicos. Linguagem simples, explicação de
