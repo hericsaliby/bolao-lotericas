@@ -372,7 +372,7 @@ de depois de um ganhador. Na Virada, as vendas da última dão ~8 ganhadores da 
 média usada antes dava 6). Com o prêmio de R$ 1 bilhão, cada R$ 1 volta ~R$ 0,40 em um
 jogo comum e ~R$ 0,70 a 0,76 no bolão do programa.
 
-### Cobertura na Lotofácil (site)
+### Cobertura na Lotofácil
 
 Os jogos são escolhidos para que, juntos, saiam premiados no maior número possível de
 8.000 sorteios simulados, e depois melhorados trocando um número por vez. A chance de

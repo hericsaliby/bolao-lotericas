@@ -7,6 +7,7 @@ aposta, o prêmio é dividido com menos gente) e a distribuição dos jogos do b
 """
 
 import math
+import random
 import secrets
 import textwrap
 from fractions import Fraction
@@ -397,6 +398,84 @@ def gerar_bolao(modo, quantidade, resultados, gerados, estilo="populares",
     return escolhidos
 
 
+def gerar_cobertura(modo, quantidade, resultados, gerados, estilo="populares", modelo=None,
+                    fixos=(), sorteios=5000, candidatos=150):
+    """Jogos que, juntos, saem premiados no maior número de sorteios simulados.
+
+    Usado na Lotofácil, a loteria em que isso rende: com 10 jogos, a chance de algum prêmio
+    vai de ~73% para ~77%. Na Quina e na Mega não traz ganho. A chance de cada jogo é a
+    mesma. (Igual a gerarCobertura do site.)
+    """
+    cfg = MODOS[modo]
+    rng = random.Random(secrets.randbits(128))
+    nums = list(numeros_de(cfg))
+    fixos = sorted(set(fixos or ()))
+    livres = [d for d in nums if d not in fixos]
+    faltam, alvo = cfg["aposta"] - len(fixos), menor_faixa(cfg)
+    sorteados = {tuple(d) for d in resultados.values()}
+    usados = {tuple(j["dezenas"]) for j in gerados.get(modo, [])}
+    pesos = modelo.pesos if estilo == "populares" and modelo is not None and modelo.pesos else None
+
+    def mascara(jogo):
+        return sum(1 << d for d in jogo)
+
+    def pode(c):
+        return c not in usados and not ja_saiu(c, sorteados, cfg)
+
+    def nota(c):  # entre coberturas parecidas, prefere os números menos apostados
+        return 1 - sum(pesos[d] - modelo.media for d in c) if pesos else 1.0
+
+    def cobre(m, lista):
+        return sum((m & x).bit_count() >= alvo for x in lista)
+
+    todos = [mascara(rng.sample(nums, cfg["sorteio"])) for _ in range(sorteios)]
+    abertos, jogos = todos, []
+    for _ in range(quantidade):
+        if len(abertos) < 300:  # quase tudo coberto: procura mais sorteios ainda sem prêmio
+            feitos = [mascara(j) for j in jogos]
+            for _ in range(8 * sorteios):
+                x = mascara(rng.sample(nums, cfg["sorteio"]))
+                if all((m & x).bit_count() < alvo for m in feitos):
+                    abertos.append(x)
+                    if len(abertos) >= 600:
+                        break
+        usar = abertos or todos
+        melhor, melhor_v = None, -1.0
+        for _ in range(candidatos):
+            c = tuple(sorted(fixos + rng.sample(livres, faltam)))
+            v = cobre(mascara(c), usar) * nota(c)
+            if v > melhor_v and pode(c):
+                melhor, melhor_v = c, v
+        if melhor is None:
+            break
+        jogos.append(melhor)
+        usados.add(melhor)
+        m = mascara(melhor)
+        abertos = [x for x in abertos if (m & x).bit_count() < alvo]
+    # melhora: troca um número por vez enquanto o bolão cobrir mais sorteios
+    for _ in range(2):
+        for g, atual in enumerate(jogos):
+            outros = [mascara(j) for i, j in enumerate(jogos) if i != g]
+            falta = [x for x in todos if all((m & x).bit_count() < alvo for m in outros)]
+            if len(falta) < 200:  # poucos sorteios: a troca seguiria o acaso
+                continue
+            melhor, melhor_v = atual, cobre(mascara(atual), falta) * nota(atual)
+            for sai in atual:
+                if sai in fixos:
+                    continue
+                for entra in livres:
+                    if entra in atual:
+                        continue
+                    c = tuple(sorted(set(atual) - {sai} | {entra}))
+                    v = cobre(mascara(c), falta) * nota(c)
+                    if v > melhor_v and pode(c):
+                        melhor, melhor_v = c, v
+            usados.discard(atual)
+            usados.add(melhor)
+            jogos[g] = melhor
+    return jogos
+
+
 def ler_fixos(texto, cfg):
     """'07 13, 22' -> [7, 13, 22]. Levanta ValueError com explicação para a pessoa."""
     partes = texto.replace(",", " ").replace(";", " ").replace("-", " ").split()
@@ -474,7 +553,7 @@ def avaliar_bolao(jogos, cfg, modelo=None, acumulos=None):
         "faixa": cfg["faixas"][alvo],
     }
     if modelo is not None and modelo.pesos:
-        r["premio_medio"] = sum(modelo.premio_relativo(j) for j in jogos) / len(jogos)
+        r["premios"] = modelo.premios_do_bolao(jogos)
         if acumulos and jogos:
             lam = acumulos["ganhadores_por_concurso"]
             r["sozinho"] = sum(math.exp(-lam * modelo.divisao(j)) for j in jogos) / len(jogos)
@@ -708,6 +787,37 @@ def texto_chances(cfg):
         um_em = f"{round(1 / p):,}".replace(",", ".")  # igual à tabela da Caixa
         linhas.append(f"  {nome}: 1 em {um_em}  ({porcentagem(float(p))})")
     return "\n".join(linhas)
+
+
+# Teste de 29/12/2026 (estudos/previsao.py): cada método escolhe os números usando só os
+# sorteios anteriores. (concursos, acaso, variação normal, [(método, acertos por jogo)])
+PREVISAO = {
+    "Mega-Sena": (2499, 0.600, (0.556, 0.644), [
+        ("Aprendizado de máquina", 0.635), ("Quentes (50 concursos)", 0.617),
+        ("Mais sorteados na história", 0.605), ("Cadeia de Markov", 0.601),
+        ("Repetir o último sorteio", 0.583), ("Mais atrasados", 0.575),
+        ("Frios (50 concursos)", 0.574)]),
+    "Lotofácil": (3265, 9.000, (8.934, 9.066), [
+        ("Mais atrasados", 9.027), ("Mais sorteados na história", 9.023),
+        ("Aprendizado de máquina", 9.020), ("Cadeia de Markov", 9.018),
+        ("Quentes (50 concursos)", 9.003), ("Repetir o último sorteio", 8.977),
+        ("Frios (50 concursos)", 8.972)]),
+    "Quina": (6597, 0.3125, (0.292, 0.333), [
+        ("Aprendizado de máquina", 0.318), ("Mais sorteados na história", 0.318),
+        ("Repetir o último sorteio", 0.310), ("Quentes (50 concursos)", 0.308),
+        ("Mais atrasados", 0.308), ("Cadeia de Markov", 0.308),
+        ("Frios (50 concursos)", 0.302)]),
+}
+
+
+def texto_previsao(cfg):
+    concursos, acaso, (de, ate), linhas = PREVISAO[cfg["nome"]]
+    num = lambda x: f"{x:.3f}".replace(".", ",")
+    corpo = "\n".join(f"  {nome:<28}{num(v)}" for nome, v in linhas)
+    return (f"Acertos médios por jogo em {concursos:,} concursos, usando só os sorteios "
+            f"anteriores:\n".replace(",", ".", 1) + corpo + f"\n  {'AO ACASO (teoria)':<28}{num(acaso)}\n"
+            + textwrap.fill(f"Só pela sorte, com tantos métodos testados, é normal cair entre {num(de)} e "
+                            f"{num(ate)}. Nenhum saiu disso: por isso o programa não usa nenhum deles.", 84))
 
 
 def texto_quentes_frios(resultados, cfg, n=ULTIMOS_N, quantos=10):

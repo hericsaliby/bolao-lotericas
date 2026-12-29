@@ -35,15 +35,10 @@ DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
 # Quão forte é o efeito de fugir dos números populares em cada loteria
 # (medido em concursos que o modelo não viu; ver estrategia.ModeloPopularidade)
 FORCA_EFEITO = {
-    "megasena": "forte: sorteios com números populares têm ~2x mais ganhadores",
-    "quina": "médio: sorteios com números populares têm ~1,5x mais ganhadores",
-    "lotofacil": "pequeno: diferença de ~15% no número de ganhadores",
+    "megasena": "forte na sena: jogos populares são divididos com ~2,5x mais gente",
+    "quina": "médio: números populares têm ~2x mais ganhadores na quadra",
+    "lotofacil": "pequeno: diferença de ~30% nos ganhadores dos 14 pontos",
 }
-
-# Faixas abaixo do prêmio principal em que o prêmio é dividido entre os ganhadores
-# (na Lotofácil, 11 a 13 pontos têm valor fixo e não dividem)
-FAIXAS_DIVIDIDAS = {"megasena": "quina e quadra", "quina": "quadra, terno e duque",
-                    "lotofacil": "14 pontos"}
 
 
 def reais(valor):
@@ -388,7 +383,7 @@ class App(tk.Tk):
         self._mostrar_status()
 
     def _marcar_virada_sozinho(self):
-        """Quando o próximo concurso da Mega cai em 31/12, marca a Virada (uma vez)."""
+        """Quando o próximo concurso da Mega é o da Virada (31/12 ou 01/01), marca a opção (uma vez)."""
         info = self.proximos.get("megasena") or {}
         if D.eh_virada("megasena", info) and self._virada_auto != info.get("data"):
             self._virada_auto = info.get("data")
@@ -400,7 +395,8 @@ class App(tk.Tk):
 
     def _contexto(self, m):
         """Parâmetros de decisão do próximo concurso (com cache por atualização)."""
-        virada = m == "megasena" and self.virada.get()
+        # se o próximo concurso é a Virada, as contas são as dela mesmo com a opção desmarcada
+        virada = m == "megasena" and (self.virada.get() or D.eh_virada(m, self.proximos.get(m)))
         chave = (m, virada)
         if chave not in self._contextos:
             self._contextos[chave] = D.contexto(m, MODOS[m], self.resultados[m], self.premios[m],
@@ -625,13 +621,18 @@ class App(tk.Tk):
         def tarefa():
             try:
                 modelo = self.modelos.get(m) or E.ModeloPopularidade(resultados, premios, MODOS[m])
-                jogos = E.gerar_bolao(m, qtd, resultados, gerados, estilo, espalhar, modelo,
-                                      fixos=fixos, rigor=0.35 if virada else 0.10)
+                if m == "lotofacil" and espalhar:
+                    jogos = E.gerar_cobertura(m, qtd, resultados, gerados, estilo, modelo, fixos)
+                else:
+                    jogos = E.gerar_bolao(m, qtd, resultados, gerados, estilo, espalhar, modelo,
+                                          fixos=fixos, rigor=0.35 if virada else 0.10)
                 if not jogos:
                     raise ValueError("Com esses números fixos não sobrou nenhum jogo novo "
                                      "(todos já foram gerados ou sorteados). "
                                      "Tire um ou mais números de \"Meus números\".")
                 acumulos = E.estudo_acumulos(resultados, premios, MODOS[m])
+                if acumulos and ctx and not ctx["virada"]:  # ganhadores pelas vendas previstas
+                    acumulos["ganhadores_por_concurso"] = ctx["lam"]
                 avaliacao = E.avaliar_bolao(jogos, MODOS[m], modelo, acumulos)
                 avaliacao["decisao"] = self._decisao_bolao(m, jogos, modelo, ctx)
                 self.after(0, lambda: self._mostrar_jogos(m, jogos, estilo, modelo, avaliacao,
@@ -730,7 +731,7 @@ class App(tk.Tk):
                           f"(jogo comum: ~{av['sozinho_comum']:.0%}).\n",
                           "bom" if av["sozinho"] > av["sozinho_comum"] + 0.005 else None))
             p.append(("  Loteria devolve menos do que custa: jogue como diversão, com valor que "
-                      "não faz falta. Veja \"Orçamento\".\n\n", None))
+                      "não faz falta.\n  Veja \"Orçamento\".\n\n", None))
 
         p.append(("RESUMO DO BOLÃO\n", "titulo"))
         p.append((f"  Números diferentes usados: {av['distintos']} de {av['total_numeros']}"
@@ -743,10 +744,11 @@ class App(tk.Tk):
         p.append((f"  Chance de pelo menos um prêmio ({av['faixa']} ou mais): "
                   f"{E.porcentagem(av['chance'])}  ({comp})\n",
                   "bom" if av["diferenca_real"] and av["chance"] > av["chance_acaso"] else None))
-        if "premio_medio" in av:
-            p.append((f"  Faixas divididas ({FAIXAS_DIVIDIDAS[m]}): prêmio em média "
-                      f"~{vezes(av['premio_medio'])} o normal (menos gente para dividir)\n",
-                      "bom" if av["premio_medio"] >= 1.05 else None))
+        if av.get("premios"):
+            faixas = ", ".join(f"{cfg['faixas'][a]} {vezes(v)}"
+                               for a, v in sorted(av["premios"].items(), reverse=True))
+            p.append((f"  Se acertar, menos gente para dividir. Prêmio médio perto do normal:\n"
+                      f"    {faixas}\n", "bom" if max(av["premios"].values()) >= 1.05 else None))
             p.append((f"  Efeito nesta loteria: {FORCA_EFEITO[m]}\n", None))
         p.append(("\n✔ Nenhum repete jogo gerado antes pelo bolão.\n\n", "bom"))
         p.append(("CHANCE REAL DE CADA JOGO NO PRÓXIMO SORTEIO\n", "titulo"))
@@ -868,6 +870,8 @@ class App(tk.Tk):
             ("CURIOSIDADE: O QUE MAIS SAIU NOS ÚLTIMOS 50 CONCURSOS (não ajuda a prever)\n",
              "titulo"),
             (E.texto_quentes_frios(self.resultados[m], cfg, quantos=5) + "\n\n", None),
+            ("DÁ PARA PREVER? MÉTODOS TESTADOS\n", "titulo"),
+            (E.texto_previsao(cfg) + "\n\n", None),
             ("Os sorteios foram testados (frequência, repetição, memória entre concursos) e se\n"
              "comportam como sorte pura: número que saiu muito não tem mais chance de sair.", None),
         ])
@@ -882,8 +886,8 @@ class App(tk.Tk):
                 continue
             ev = D.valor_esperado(cfg, m, ctx["premio"], ctx["lam"], ctx["valores"])
             empate = D.premio_para_empatar(cfg, m, ctx["lam"], ctx["valores"])
-            emp = (f"empataria com prêmio de R$ {round(empate / 1e6):,} mi".replace(",", ".")
-                   if empate else "não empata com nenhum prêmio")
+            emp = (f"empata com R$ {round(empate / 1e6):,} mi".replace(",", ".")
+                   if empate else "nunca empata")
             nome = cfg["nome"] + (" (Virada)" if ctx["virada"] else "")
             linhas.append(f"  {nome:20s} prêmio {reais(ctx['premio'])[:-3]:>16s}  →  "
                           f"{reais(ev['por_real'])} por R$ 1  •  {emp}")

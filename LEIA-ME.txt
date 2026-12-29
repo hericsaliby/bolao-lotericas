@@ -46,6 +46,8 @@ O QUE ELE FAZ
   é dividido com menos gente. Na Mega-Sena a quadra e a quina rendem
   ~1,3x a 1,4x; na Quina, até ~1,2x; na Lotofácil o efeito é pequeno.
 - Espalha os jogos do bolão para repetirem o mínimo de números entre si.
+  Na Lotofácil, escolhe os jogos que juntos cobrem mais resultados: com 10
+  jogos, ~77% de chance de algum prêmio (ao acaso, ~67%).
 - Nunca repete jogo já gerado.
 - Mostra quanto cada R$ 1 apostado volta em média (já com imposto) e, no botão
   "Orçamento", simula quanto o bolão gasta e recebe em um ano.

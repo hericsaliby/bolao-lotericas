@@ -81,6 +81,17 @@ class TestGeracao(unittest.TestCase):
         pares = [len(set(a) & set(b)) for i, a in enumerate(jogos) for b in jogos[i + 1:]]
         self.assertLessEqual(max(pares), 2)
 
+    def test_cobertura_ganha_dos_jogos_ao_acaso(self):
+        cfg = MODOS["lotofacil"]
+        jogos = E.gerar_cobertura("lotofacil", 8, {}, {}, fixos=(1, 2), sorteios=2000, candidatos=60)
+        self.assertEqual(len(set(jogos)), 8)
+        for j in jogos:
+            self.assertEqual(len(set(j)), 15)
+            self.assertTrue({1, 2} <= set(j) <= set(range(1, 26)))
+        livres = E.gerar_cobertura("lotofacil", 8, {}, {}, sorteios=2000, candidatos=60)
+        av = E.avaliar_bolao(livres, cfg)
+        self.assertGreater(av["chance"], av["chance_acaso"] + 0.03)
+
     def test_ler_fixos(self):
         self.assertEqual(E.ler_fixos("07 13, 22", MEGA), [7, 13, 22])
         self.assertEqual(E.ler_fixos("", MEGA), [])

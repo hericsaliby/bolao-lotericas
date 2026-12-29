@@ -308,14 +308,32 @@ function gerarCobertura(d, quantidade, estilo, fixos, tamanho, previos) {
   const pode = (c) => !usados.has(chave(c)) && !simplesDe(c, cfg).some((x) => d.sorteados.has(chave(x)));
   const w = d.modelo && estilo === "populares" ? d.modelo.pesos : null;
   const nota = (jogo) => w ? 1 - somaPesos(d.modelo, jogo) * cfg.aposta / jogo.length : 1; // desempata pelos menos apostados
+  // sorteios simulados (só para medir a cobertura): Math.random basta e é bem mais rápido
+  const urna = nums.slice();
+  const simulado = () => {
+    let m = 0;
+    for (let i = 0; i < cfg.sorteio; i++) {
+      const j = i + Math.floor(Math.random() * (urna.length - i)), t = urna[i];
+      urna[i] = urna[j]; urna[j] = t; m |= 1 << (urna[i] - 1);
+    }
+    return m;
+  };
   const SORTEIOS = 8000, sort = new Int32Array(SORTEIOS);
-  for (let i = 0; i < SORTEIOS; i++) sort[i] = mascara(amostra(nums, cfg.sorteio));
+  for (let i = 0; i < SORTEIOS; i++) sort[i] = simulado();
   const feitos = previos.map(mascara), jogos = [];
   let abertos = sort.filter((x) => !feitos.some((m) => bits(m & x) >= alvo));
   const conta = (m, lista) => { let q = 0; for (let i = 0; i < lista.length; i++) if (bits(m & lista[i]) >= alvo) q++; return q; };
   for (let r = 0; r < quantidade; r++) {
     let melhor = null, mv = -1;
-    const usar = abertos.length >= 50 ? abertos : sort; // quase tudo coberto: volta a contar todos
+    if (abertos.length < 300) { // quase tudo coberto: procura mais sorteios ainda sem prêmio
+      const tudo = feitos.concat(jogos.map(mascara)), extra = Array.from(abertos);
+      for (let i = 0; i < 5 * SORTEIOS && extra.length < 600; i++) {
+        const x = simulado();
+        if (!tudo.some((m) => bits(m & x) >= alvo)) extra.push(x);
+      }
+      abertos = Int32Array.from(extra);
+    }
+    const usar = abertos.length ? abertos : sort;
     for (let i = 0; i < 300; i++) {
       const c = fixos.concat(amostra(livres, tamanho - fixos.length)).sort((a, b) => a - b);
       const v = conta(mascara(c), usar) * nota(c);
@@ -330,7 +348,7 @@ function gerarCobertura(d, quantidade, estilo, fixos, tamanho, previos) {
   for (let volta = 0; volta < 2; volta++) for (let g = 0; g < jogos.length; g++) {
     const outros = feitos.concat(jogos.filter((_, i) => i !== g).map(mascara));
     const falta = sort.filter((x) => { for (const m of outros) if (bits(m & x) >= alvo) return false; return true; });
-    if (falta.length < 50) continue;
+    if (falta.length < 200) continue; // poucos sorteios: a troca seguiria o acaso
     const atual = jogos[g];
     let melhor = atual, mv = conta(mascara(atual), falta) * nota(atual);
     for (const sai of atual) if (!fixos.includes(sai)) for (const entra of livres) if (!atual.includes(entra)) {
