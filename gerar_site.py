@@ -32,7 +32,7 @@ def _ctx_json(ctx, cfg, modo):
     if not ctx:
         return None
     saida = {"virada": ctx["virada"], "lam": ctx["lam"], "premio": ctx["premio"],
-             "premio_referencia": ctx["premio_referencia"],
+             "premio_referencia": ctx["premio_referencia"], "vendas": ctx["vendas"],
              "valores": {str(a): v for a, v in ctx["valores"].items()}}
     if ctx["premio"]:
         saida["ev_por_real"] = D.valor_esperado(cfg, modo, ctx["premio"], ctx["lam"],
@@ -83,13 +83,15 @@ def gerar_modo(modo, baixar=True):
         "fonte": fonte,
         "resultados": [[n, resultados[n]] for n in sorted(resultados)],
         "modelo": None if not modelo.pesos else {
-            "pesos": {str(d): round(p, 6) for d, p in modelo.pesos.items()},
-            "norma": modelo._norma,
-            "k": cfg["sorteio"] / cfg["aposta"],
+            "pesos": {str(d): round(p, 7) for d, p in modelo.pesos.items()},
+            "media": modelo.media,
+            "desvio": modelo.desvio,
+            "calib": {str(a): v for a, v in modelo.calib.items()},  # peso em cada faixa
+            "abaixo": modelo.abaixo,
+            "kappa": modelo.kappa,
             "ranking": modelo.ranking(),
             "concursos": modelo.concursos_usados,
         },
-        "ganhadores_por_concurso": acumulos["ganhadores_por_concurso"] if acumulos else None,
         "ctx": ctx,
         "premios_recentes": {str(n): premios[n].get("faixas", {}) for n in recentes},
         "historico": {str(a): [round(v, 2) for v in vals] for a, vals in hist.items()},

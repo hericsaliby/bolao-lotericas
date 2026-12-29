@@ -43,14 +43,14 @@ números) entram em "Minhas apostas" > "Adicionar jogos feitos fora do programa"
 O QUE ELE FAZ
 - Foge dos números que o público mais aposta (datas de aniversário,
   sequências). A chance de ganhar é a mesma, mas se ganhar o prêmio
-  é dividido com menos gente. Na Mega-Sena a diferença chega a 2x;
-  na Quina ~1,5x; na Lotofácil é pequena.
+  é dividido com menos gente. Na Mega-Sena a quadra e a quina rendem
+  ~1,3x a 1,4x; na Quina, até ~1,2x; na Lotofácil o efeito é pequeno.
 - Espalha os jogos do bolão para repetirem o mínimo de números entre si.
 - Nunca repete jogo já gerado.
 - Mostra quanto cada R$ 1 apostado volta em média (já com imposto) e, no botão
   "Orçamento", simula quanto o bolão gasta e recebe em um ano.
 - Mega da Virada: marque "Mega da Virada" (marca sozinho quando o próximo
-  concurso da Mega é o de 31/12). Na Virada
+  concurso da Mega é o de 31/12 ou 01/01). Na Virada
   saem vários ganhadores, e o programa foge mais dos números populares.
 - Mostra a data e o prêmio do próximo sorteio, os números do último sorteio
   em destaque e a chance real de cada prêmio.

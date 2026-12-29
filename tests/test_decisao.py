@@ -46,6 +46,14 @@ class TestValorEsperado(unittest.TestCase):
         self.assertAlmostEqual(ev, MEGA["preco"], places=2)
 
 
+class TestGanhadoresEsperados(unittest.TestCase):
+
+    def test_mais_vendas_mais_ganhadores(self):
+        v = {"venda_ultimo": 5e7, "crescimento": 1.2, "apos_ganhador": 3e7, "fator": 1e-9}
+        self.assertAlmostEqual(X.ganhadores_esperados({**v, "acumulou": True}), 0.06)
+        self.assertAlmostEqual(X.ganhadores_esperados({**v, "acumulou": False}), 0.03)
+
+
 class TestVirada(unittest.TestCase):
 
     def test_data_da_virada(self):

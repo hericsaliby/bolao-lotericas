@@ -18,7 +18,7 @@ IR_ALIQUOTA = 0.30
 IR_ISENCAO = 2428.80
 
 # Faixas com valor fixo (não dividem entre ganhadores)
-FAIXAS_FIXAS = {"lotofacil": {11, 12, 13}}
+FAIXAS_FIXAS = {"lotofacil": E.FAIXAS_FIXAS["Lotofácil"]}
 
 # Concursos por semana (padrão do simulador; dá para mudar na tela)
 CONCURSOS_SEMANA = {"megasena": 3, "lotofacil": 6, "quina": 6}
@@ -56,6 +56,54 @@ def concursos_virada(resultados, premios):
     return saida
 
 
+# ---------- quantos ganhadores esperar ----------
+
+def _bilhetes(p, cfg):
+    """Jogos simples vendidos em um concurso, estimados pela faixa mais comum."""
+    return p["faixas"].get(str(cfg["ref"]), [0])[0] / E.chance_faixa(cfg, cfg["ref"])
+
+
+def previsao_vendas(resultados, premios, cfg):
+    """O que é preciso para estimar os ganhadores do prêmio principal no próximo concurso.
+
+    Mais apostas = mais gente para dividir. Vendas do próximo concurso: se acumulou, as do
+    último × o crescimento típico; se saiu ganhador, a mediana de depois de um ganhador.
+    'fator' transforma vendas (R$) em ganhadores esperados. Inclui a razão entre os
+    ganhadores reais e os teóricos: muita gente repete os mesmos jogos.
+    """
+    normais = [n for n, _, _ in E.concursos_normais(resultados, premios, cfg)]
+    if len(normais) < 100:
+        return None
+    topo, p1 = str(cfg["sorteio"]), E.chance_faixa(cfg, cfg["sorteio"])
+    ganhou = lambda n: premios[n]["faixas"][topo][0]
+    venda = lambda n: premios[n]["arrecadado"]
+    ult = normais[-400:]
+    pares = [(a, b) for a, b in zip(ult, ult[1:]) if b == a + 1]
+    sobe = [venda(b) / venda(a) for a, b in pares if not ganhou(a)]
+    depois = [venda(b) for a, b in pares if ganhou(a)]
+    if not sobe or not depois:
+        return None
+    reais = sum(ganhou(n) for n in normais[-1000:])
+    teoria = sum(_bilhetes(premios[n], cfg) for n in normais[-1000:]) * p1
+    virada = concursos_virada(resultados, premios)[-4:] if cfg["nome"] == "Mega-Sena" else []
+    razao = lambda r, t: r / t if r and t else 1.0
+    return {
+        "crescimento": st.median(sobe), "apos_ganhador": st.median(depois),
+        "fator": razao(reais, teoria) * p1 / cfg["preco"],
+        "ultimo": normais[-1], "venda_ultimo": venda(normais[-1]),
+        "acumulou": ganhou(normais[-1]) == 0,
+        # Virada: vendas da última; razão medida junto com os concursos normais
+        "lam_virada": (razao(reais + sum(g for _, g, _ in virada),
+                             teoria + sum(_bilhetes(premios[n], cfg) for n, _, _ in virada) * p1)
+                       * virada[-1][2] / cfg["preco"] * p1) if virada else None,
+    }
+
+
+def ganhadores_esperados(vendas):
+    v = vendas["venda_ultimo"] * vendas["crescimento"] if vendas["acumulou"] else vendas["apos_ganhador"]
+    return v * vendas["fator"]
+
+
 # ---------- valor esperado ----------
 
 def _fatia_media_liquida(premio, lam):
@@ -86,7 +134,8 @@ def valor_esperado(cfg, modo, premio_principal, lam, valores, F=1.0, rel=1.0, co
     """Quanto um jogo simples devolve em média, em R$.
 
     lam: ganhadores esperados do prêmio principal em um sorteio comum.
-    F: popularidade do jogo (1 = jogo comum); rel: prêmio relativo nas faixas divididas.
+    F: popularidade do jogo (1 = jogo comum); rel: prêmio relativo nas faixas
+    divididas (um número só, ou {faixa: valor}).
     """
     fixas = FAIXAS_FIXAS.get(modo, set())
     imposto = liquido if com_ir else (lambda x: x)
@@ -98,7 +147,7 @@ def valor_esperado(cfg, modo, premio_principal, lam, valores, F=1.0, rel=1.0, co
         ev_principal = principal * premio_principal * ((1 - math.exp(-x)) / x if x > 0 else 1)
     partes = {cfg["sorteio"]: ev_principal}
     for a, v in valores.items():
-        valor = v if a in fixas else v * rel
+        valor = v if a in fixas else v * (rel.get(a, 1.0) if isinstance(rel, dict) else rel)
         partes[a] = E.chance_faixa(cfg, a) * imposto(valor)
     total = sum(partes.values())
     return {"total": total, "por_real": total / cfg["preco"], "partes": partes}
@@ -125,11 +174,12 @@ def contexto(modo, cfg, resultados, premios, info_proximo, virada=None):
     normais = [n for n, _, _ in E.concursos_normais(resultados, premios, cfg)][-100:]
     premio = (info_proximo or {}).get("valor") or 0.0
     referencia = None
+    vendas = previsao_vendas(resultados, premios, cfg)
     if virada:
         vs = concursos_virada(resultados, premios)[-4:]
         if not vs:
             return None
-        lam = sum(g for _, g, _ in vs) / len(vs)
+        lam = (vendas or {}).get("lam_virada") or sum(g for _, g, _ in vs) / len(vs)
         valores = valores_tipicos(premios, [n for n, _, _ in vs], cfg, modo)
         if not eh_virada(modo, info_proximo):
             # a Caixa só divulga a estimativa da Virada perto de 31/12: usa a última Virada
@@ -141,9 +191,10 @@ def contexto(modo, cfg, resultados, premios, info_proximo, virada=None):
         est = E.estudo_acumulos(resultados, premios, cfg)
         if not est:
             return None
-        lam = est["ganhadores_por_concurso"]
+        lam = ganhadores_esperados(vendas) if vendas else est["ganhadores_por_concurso"]
         valores = valores_tipicos(premios, normais, cfg, modo)
     return {"virada": virada, "lam": lam, "valores": valores, "premio": premio,
+            "vendas": vendas,
             "premio_referencia": referencia}  # concurso usado como referência, se houver
 
 

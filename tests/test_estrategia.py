@@ -174,6 +174,34 @@ class TestModeloPopularidade(unittest.TestCase):
         jogo_popular, jogo_raro = [1, 2, 3, 4, 5, 6], [41, 45, 50, 52, 55, 58]
         self.assertGreater(modelo.premio_relativo(jogo_raro), modelo.premio_relativo(jogo_popular))
 
+    def modelo_com_pesos(self):
+        m = E.ModeloPopularidade({}, {}, MEGA)
+        m.pesos = {d: 0.2 if d <= 30 else -0.2 for d in range(1, 61)}
+        m._preparar()
+        m._calibrar([], {})
+        return m
+
+    def test_jogo_comum_vale_um(self):
+        m = self.modelo_com_pesos()
+        m.pesos = {d: 0.0 for d in m.pesos}
+        m._preparar()
+        m._calibrar([], {})
+        self.assertAlmostEqual(m.divisao([1, 2, 3, 4, 5, 6]), 1.0, places=6)
+        for v in m.premios_relativos([1, 2, 3, 4, 5, 6]).values():
+            self.assertAlmostEqual(v, 1.0, places=6)
+
+    def test_so_os_numeros_acertados_contam_na_faixa(self):
+        # na quadra só 4 dos 6 números do jogo saíram: o efeito é menor que na quina
+        r = self.modelo_com_pesos().premios_relativos([31, 35, 40, 45, 50, 55])
+        self.assertGreater(r[4], 1.0)
+        self.assertGreater(r[5], r[4])
+
+    def test_media_dos_jogos_ao_acaso_fica_perto_de_um(self):
+        m = self.modelo_com_pesos()
+        rng = random.Random(1)
+        fs = [m.divisao(rng.sample(range(1, 61), 6)) for _ in range(4000)]
+        self.assertAlmostEqual(sum(fs) / len(fs), 1.0, delta=0.05)
+
 
 if __name__ == "__main__":
     unittest.main()

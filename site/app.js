@@ -17,11 +17,10 @@ const EXPLICA_ESTILO = {
 };
 const NOME_ESTILO = { populares: "Evitar números populares", aleatorio: "Totalmente aleatório" };
 const FORCA_EFEITO = {
-  megasena: "forte: sorteios com números populares têm ~2x mais ganhadores",
-  quina: "médio: sorteios com números populares têm ~1,5x mais ganhadores",
-  lotofacil: "pequeno: diferença de ~15% no número de ganhadores",
+  megasena: "forte na sena: jogos populares são divididos com ~2,5x mais gente que os impopulares",
+  quina: "médio: sorteios com números populares têm ~2x mais ganhadores na quadra",
+  lotofacil: "pequeno: diferença de ~30% no número de ganhadores dos 14 pontos",
 };
-const FAIXAS_DIVIDIDAS = { megasena: "quina e quadra", quina: "quadra, terno e duque", lotofacil: "14 pontos" };
 const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 
 const S = {
@@ -130,7 +129,7 @@ function fatiaMediaLiquida(premio, lam) {
 function valorEsperado(cfg, premio, lam, valores, F = 1, rel = 1) {
   let total = chanceFaixa(cfg, cfg.sorteio) * fatiaMediaLiquida(premio, lam * F);
   for (const [a, v] of Object.entries(valores)) {
-    const valor = cfg.fixas.includes(+a) ? v : v * rel;
+    const valor = cfg.fixas.includes(+a) ? v : v * (typeof rel === "number" ? rel : rel[a] ?? 1);
     total += chanceFaixa(cfg, +a) * liquido(valor);
   }
   return { total, por_real: total / cfg.preco };
@@ -160,9 +159,49 @@ function simplesDe(jogo, cfg) {
 function divisao(d, jogo) {
   const m = d.modelo;
   if (!m) return 1;
-  let s = 0;
-  for (const n of jogo) s += m.pesos[n];
-  return Math.exp(m.k * s) / m.norma;
+  prepararModelo(m);
+  return Math.exp(logPop(m, somaPesos(m, jogo))) / m.norma;
+}
+// Mesmas contas de ModeloPopularidade (estrategia.py): a popularidade pesa diferente em
+// cada faixa, e só os números do jogo que saíram contam na divisão daquela faixa.
+const GH7 = [[0, 0.4571428571], [1.1544053948, 0.2401231786], [-1.1544053948, 0.2401231786],
+  [2.3667594107, 0.0307571240], [-2.3667594107, 0.0307571240],
+  [3.7504397177, 0.0005482689], [-3.7504397177, 0.0005482689]];
+const mediaNormal = (mu, dp, f) => GH7.reduce((t, [z, p]) => t + p * f(mu + dp * z), 0);
+function somaPesos(m, jogo) { let s = 0; for (const n of jogo) s += m.pesos[n] - m.media; return s; }
+function logPop(m, s, a = null) { // a = null: prêmio principal
+  const [t, c] = m.calib[a ?? m.abaixo];
+  if (c > 0) s = Math.max(s, -t / (2 * c));
+  return (a == null ? m.kappa : 1) * (t * s + c * s * s);
+}
+function prepararModelo(m) {
+  if (m.norma) return;
+  m.norma = mediaNormal(0, m.desvio, (x) => Math.exp(logPop(m, x)));
+  m.normaRel = {};
+  for (const a of Object.keys(m.calib)) m.normaRel[a] = mediaNormal(0, m.desvio, (x) => Math.exp(-logPop(m, x, a)));
+}
+function premiosRelativos(d, jogo) {
+  const m = d.modelo, k = d.cfg.sorteio, marcados = new Set(jogo);
+  prepararModelo(m);
+  const dentro = jogo.map((n) => m.pesos[n] - m.media), fora = [];
+  for (let n = d.cfg.de; n <= d.cfg.ate; n++) if (!marcados.has(n)) fora.push(m.pesos[n] - m.media);
+  const parte = (v) => {
+    const n = v.length, md = v.reduce((x, y) => x + y, 0) / n;
+    const vr = v.reduce((x, y) => x + (y - md) ** 2, 0) / n;
+    return (q) => [q * md, n > 1 ? q * vr * (n - q) / (n - 1) : 0];
+  };
+  const pd = parte(dentro), pf = parte(fora), out = {};
+  for (const a of Object.keys(m.calib).map(Number)) {
+    if (d.cfg.fixas.includes(a)) continue;
+    const [m1, v1] = pd(a), [m2, v2] = pf(k - a);
+    out[a] = mediaNormal(m1 + m2, Math.sqrt(Math.max(0, v1 + v2)), (x) => Math.exp(-logPop(m, x, a))) / m.normaRel[a];
+  }
+  return out;
+}
+function premiosDoBolao(d, simples) { // {faixa: prêmio relativo médio}
+  const t = {};
+  for (const j of simples) for (const [a, v] of Object.entries(premiosRelativos(d, j))) t[a] = (t[a] || 0) + v / simples.length;
+  return t;
 }
 function temSequencia(jogo, tamanho = 3) {
   let seguidos = 1;
@@ -251,6 +290,58 @@ function gerarBolao(d, quantidade, estilo, espalhar, fixos, rigor, tamanho = d.c
   return escolhidos;
 }
 
+// Escolhe os jogos que, juntos, saem premiados no maior número de sorteios simulados.
+// Usado onde os números cabem em 25 bits (Lotofácil), a loteria em que isso rende: com
+// 10 jogos, de ~73% para ~77% de chance de algum prêmio. Na Quina e na Mega não muda nada.
+function bits(x) {
+  x -= (x >>> 1) & 0x55555555;
+  x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+  return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+const mascara = (jogo) => jogo.reduce((m, n) => m | (1 << (n - 1)), 0);
+function gerarCobertura(d, quantidade, estilo, fixos, tamanho, previos) {
+  const cfg = d.cfg, alvo = menorFaixa(cfg), nums = [];
+  for (let n = cfg.de; n <= cfg.ate; n++) nums.push(n);
+  const livres = nums.filter((n) => !fixos.includes(n));
+  const usados = new Set(LSget("gerados." + d.modo, []).concat(previos.map(chave)));
+  const pode = (c) => !usados.has(chave(c)) && !simplesDe(c, cfg).some((x) => d.sorteados.has(chave(x)));
+  const w = d.modelo && estilo === "populares" ? d.modelo.pesos : null;
+  const nota = (jogo) => w ? 1 - somaPesos(d.modelo, jogo) * cfg.aposta / jogo.length : 1; // desempata pelos menos apostados
+  const SORTEIOS = 8000, sort = new Int32Array(SORTEIOS);
+  for (let i = 0; i < SORTEIOS; i++) sort[i] = mascara(amostra(nums, cfg.sorteio));
+  const feitos = previos.map(mascara), jogos = [];
+  let abertos = sort.filter((x) => !feitos.some((m) => bits(m & x) >= alvo));
+  const conta = (m, lista) => { let q = 0; for (let i = 0; i < lista.length; i++) if (bits(m & lista[i]) >= alvo) q++; return q; };
+  for (let r = 0; r < quantidade; r++) {
+    let melhor = null, mv = -1;
+    const usar = abertos.length >= 50 ? abertos : sort; // quase tudo coberto: volta a contar todos
+    for (let i = 0; i < 300; i++) {
+      const c = fixos.concat(amostra(livres, tamanho - fixos.length)).sort((a, b) => a - b);
+      const v = conta(mascara(c), usar) * nota(c);
+      if (v > mv && pode(c)) { mv = v; melhor = c; }
+    }
+    if (!melhor) break;
+    jogos.push(melhor); usados.add(chave(melhor));
+    const m = mascara(melhor);
+    abertos = abertos.filter((x) => bits(m & x) < alvo);
+  }
+  // melhora: troca um número por vez enquanto o bolão cobrir mais sorteios
+  for (let volta = 0; volta < 2; volta++) for (let g = 0; g < jogos.length; g++) {
+    const outros = feitos.concat(jogos.filter((_, i) => i !== g).map(mascara));
+    const falta = sort.filter((x) => { for (const m of outros) if (bits(m & x) >= alvo) return false; return true; });
+    if (falta.length < 50) continue;
+    const atual = jogos[g];
+    let melhor = atual, mv = conta(mascara(atual), falta) * nota(atual);
+    for (const sai of atual) if (!fixos.includes(sai)) for (const entra of livres) if (!atual.includes(entra)) {
+      const c = atual.filter((n) => n !== sai).concat(entra).sort((a, b) => a - b);
+      const v = conta(mascara(c), falta) * nota(c);
+      if (v > mv && pode(c)) { mv = v; melhor = c; }
+    }
+    usados.delete(chave(atual)); usados.add(chave(melhor)); jogos[g] = melhor;
+  }
+  return jogos;
+}
+
 function avaliarBolao(d, jogos) {
   const cfg = d.cfg, total = cfg.ate - cfg.de + 1, n = jogos.length;
   const alvo = menorFaixa(cfg);
@@ -295,8 +386,8 @@ function avaliarBolao(d, jogos) {
   };
   if (d.modelo) {
     const ns = simples.length;
-    r.premio_medio = simples.reduce((s, j) => s + 1 / divisao(d, j), 0) / ns;
-    const lam = d.ganhadores_por_concurso;
+    r.premios = premiosDoBolao(d, simples);
+    const lam = d.ctx.normal ? d.ctx.normal.lam : null;
     if (lam != null) {
       r.sozinho = simples.reduce((s, j) => s + Math.exp(-lam * divisao(d, j)), 0) / ns;
       r.sozinho_comum = Math.exp(-lam);
@@ -310,7 +401,7 @@ function decisaoBolao(d, jogos, ctx) {
   const cfg = d.cfg;
   jogos = jogos.flatMap((j) => simplesDe(j, cfg));
   const F = jogos.reduce((s, j) => s + divisao(d, j), 0) / jogos.length;
-  const rel = jogos.reduce((s, j) => s + 1 / divisao(d, j), 0) / jogos.length;
+  const rel = premiosDoBolao(d, jogos);
   const fatia = (f) => (1 - Math.exp(-ctx.lam * f)) / (ctx.lam * f);
   const out = {
     virada: ctx.virada, lam: ctx.lam,
@@ -488,6 +579,11 @@ async function atualizarDaCaixa(m) {
   const recalcular = (ctx) => {
     if (!ctx || !valor) return;
     ctx.premio = valor; ctx.premio_referencia = null;
+    const v = ctx.vendas;
+    if (v && !ctx.virada && c.num > v.ultimo) { // mais apostas = mais gente para dividir (decisao.py)
+      const especial = j.valorArrecadado > 6 * v.apos_ganhador;
+      ctx.lam = (j.acumulado && j.valorArrecadado && !especial ? j.valorArrecadado * v.crescimento : v.apos_ganhador) * v.fator;
+    }
     ctx.ev_por_real = valorEsperado(d.cfg, valor, ctx.lam, ctx.valores).por_real;
   };
   if (ehVirada) recalcular(d.ctx.virada); else recalcular(d.ctx.normal);
@@ -514,7 +610,9 @@ async function atualizarTudoDaCaixa() {
 function viradaAtiva() { return S.modo === "megasena" && $("virada").checked; }
 function ctxAtual(m = S.modo) {
   const d = S.dados[m];
-  return m === "megasena" && $("virada").checked && d.ctx.virada ? d.ctx.virada : d.ctx.normal;
+  // se o próximo concurso é a Virada, as contas são as dela mesmo com a opção desmarcada
+  const virada = m === "megasena" && ($("virada").checked || dataDaVirada(d.info?.data));
+  return virada && d.ctx.virada ? d.ctx.virada : d.ctx.normal;
 }
 
 function mostrarPainel() {
@@ -686,7 +784,9 @@ function gerar(opcao = null, pessoas = 1, botao = $("btn-gerar")) {
     try {
       const jogos = [];
       for (const [tam, q] of partes) {
-        jogos.push(...gerarBolao(d, q, estilo, espalhar, fixos, virada ? 0.35 : 0.10, tam, jogos.slice()));
+        jogos.push(...(espalhar && cfg.ate <= 25
+          ? gerarCobertura(d, q, estilo, fixos, tam, jogos.slice())
+          : gerarBolao(d, q, estilo, espalhar, fixos, virada ? 0.35 : 0.10, tam, jogos.slice())));
       }
       if (!jogos.length) throw new Error('Com esses números fixos não sobrou nenhum jogo novo (todos já foram gerados ou sorteados). Tire um ou mais números de "Meus números".');
       const g = LSget("gerados." + S.modo, []);
@@ -739,8 +839,9 @@ function mostrarJogos() {
   if (av.jogos > 1) h.push(`<li>Máximo de números repetidos entre dois jogos: ${av.maior_repeticao}</li>`);
   const comp = av.diferenca_real ? `jogos ao acaso: ${porcentagem(av.chance_acaso)}` : "igual a jogos ao acaso";
   h.push(`<li${av.diferenca_real && av.chance > av.chance_acaso ? ' class="bom"' : ""}>Chance de pelo menos um prêmio (${av.faixa} ou mais): ${porcentagem(av.chance)} (${comp})</li>`);
-  if (av.premio_medio != null) {
-    h.push(`<li${av.premio_medio >= 1.05 ? ' class="bom"' : ""}>Faixas divididas (${FAIXAS_DIVIDIDAS[u.modo]}): prêmio em média ~${vezes(av.premio_medio)} o normal (menos gente para dividir)</li>`);
+  if (av.premios) {
+    const pr = Object.entries(av.premios).sort((a, b) => b[0] - a[0]);
+    h.push(`<li${pr.some(([, v]) => v >= 1.05) ? ' class="bom"' : ""}>Se acertar, menos gente para dividir. Prêmio médio perto do normal: ${pr.map(([a, v]) => `${cfg.faixas[a]} ${vezes(v)}`).join(", ")}</li>`);
     h.push(`<li>Efeito nesta loteria: ${FORCA_EFEITO[u.modo]}</li>`);
   }
   h.push('<li class="bom">✔ Nenhum repete jogo já sorteado nem jogo gerado antes neste aparelho.</li></ul></div>');
@@ -970,6 +1071,22 @@ function conferirAoAbrir() {
 
 // ---------- estatísticas ----------
 
+// Teste de 29/12/2026 (estudos/previsao.py): em cada concurso, o método escolhe os números
+// usando só os sorteios anteriores. Valor = acertos médios por jogo.
+const PREVISAO = {
+  megasena: { concursos: 2499, acaso: 0.600, faixa: [0.556, 0.644], linhas: [["Aprendizado de máquina", 0.635], ["Quentes (50 concursos)", 0.617], ["Mais sorteados na história", 0.605], ["Cadeia de Markov", 0.601], ["Repetir o último sorteio", 0.583], ["Mais atrasados", 0.575], ["Frios (50 concursos)", 0.574]] },
+  lotofacil: { concursos: 3265, acaso: 9.000, faixa: [8.934, 9.066], linhas: [["Mais atrasados", 9.027], ["Mais sorteados na história", 9.023], ["Aprendizado de máquina", 9.020], ["Cadeia de Markov", 9.018], ["Quentes (50 concursos)", 9.003], ["Repetir o último sorteio", 8.977], ["Frios (50 concursos)", 8.972]] },
+  quina: { concursos: 6597, acaso: 0.3125, faixa: [0.292, 0.333], linhas: [["Aprendizado de máquina", 0.318], ["Mais sorteados na história", 0.318], ["Repetir o último sorteio", 0.310], ["Quentes (50 concursos)", 0.308], ["Mais atrasados", 0.308], ["Cadeia de Markov", 0.308], ["Frios (50 concursos)", 0.302]] },
+};
+function quadroPrevisao(cfg) {
+  const p = PREVISAO[S.modo], n3 = (x) => x.toFixed(3).replace(".", ",");
+  return `<div class="cartao"><h3>DÁ PARA PREVER? MÉTODOS TESTADOS</h3>
+    <p>Acertos médios por jogo em ${p.concursos.toLocaleString("pt-BR")} concursos, usando só os sorteios anteriores:</p>
+    <table>${p.linhas.map(([nome, v]) => `<tr><td>${nome}</td><td class="num">${n3(v)}</td></tr>`).join("")}
+    <tr><td><b>Ao acaso (teoria)</b></td><td class="num"><b>${n3(p.acaso)}</b></td></tr></table>
+    <p class="nota">Só pela sorte, com tantos métodos testados, é normal cair entre ${n3(p.faixa[0])} e ${n3(p.faixa[1])}. Nenhum saiu disso, então o app não usa nenhum deles para escolher números.</p></div>`;
+}
+
 function mostrarEstatisticas() {
   const d = S.dados[S.modo], cfg = d.cfg, t = d.textos;
   const linhas = MODOS.map((m) => {
@@ -989,6 +1106,7 @@ function mostrarEstatisticas() {
     bloco("ACÚMULOS (quando ninguém acerta o prêmio principal)", t.acumulos) +
     bloco("ÚLTIMO ACÚMULO: POR QUE NINGUÉM GANHOU", t.ultimo_acumulo) +
     bloco("CURIOSIDADE: O QUE MAIS SAIU NOS ÚLTIMOS 50 CONCURSOS (não ajuda a prever)", t.quentes_frios) +
+    quadroPrevisao(cfg) +
     `<div class="cartao"><p class="nota">Os sorteios foram testados (frequência, repetição, memória entre concursos) e se comportam como sorte pura: número que saiu muito não tem mais chance de sair.
       Como tudo é calculado: <a href="https://github.com/hericsaliby/bolao-lotericas/blob/main/docs/METODOLOGIA.md">metodologia</a>.</p></div>`;
 }

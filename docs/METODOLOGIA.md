@@ -1,7 +1,8 @@
 # Metodologia e resultados
 
 Este documento explica as decisões do programa e os testes feitos com os dados
-oficiais da Caixa. Números calculados em 23/10/2026.
+oficiais da Caixa. Números calculados em 23/10/2026; a revisão de 29/12/2026 (seção 8)
+corrigiu quanto a popularidade muda os prêmios e quantos ganhadores esperar.
 
 ## 1. Dados
 
@@ -92,9 +93,9 @@ números todo mundo acaba marcando quase os mesmos números.
 ### Resultado no bolão
 
 Bolão de 10 jogos com "evitar números populares" e "espalhar" ligados: nas faixas
-com muitos ganhadores (quadra e quina da Mega, terno e quadra da Quina), o prêmio
-esperado por ganhador é **~1,5x** o de um jogo comum na Mega-Sena e **~1,25x** na
-Quina. No prêmio principal, onde quase sempre há 0 ou 1 ganhador, o efeito aparece
+com muitos ganhadores, o prêmio esperado por ganhador é **~1,3x** (quadra) e **~1,4x**
+(quina) o de um jogo comum na Mega-Sena, e **~1,1x a 1,2x** na Quina (a versão anterior
+dizia 1,5x e 1,25x: ver seção 8). No prêmio principal, onde quase sempre há 0 ou 1 ganhador, o efeito aparece
 de outro jeito: mais chance de levar sozinho (ver seção 6).
 
 ## 4. Espalhar os jogos do bolão
@@ -211,7 +212,7 @@ os outros ganhadores como um processo de Poisson ajustado pela popularidade do j
 
 Leitura honesta: no prêmio principal da Mega e da Quina quase ninguém divide, então
 o ganho do programa é ter **mais chance de levar sozinho** (90% contra 80% de quem
-joga datas), e não um prêmio 1,5x maior. O "1,5x" vale para as faixas com milhares
+joga datas), e não um prêmio bem maior. O ganho de ~1,3x vale para as faixas com milhares
 de ganhadores, como a quadra.
 
 ### Raio-x do último acúmulo
@@ -297,9 +298,9 @@ ganhadores da sena entre 2020 e 2025. Com ~6 ganhadores esperados, a divisão do
 
 | Se o bolão acertar a sena na Virada | Fatia média do prêmio |
 |---|---|
-| Só datas (1 a 31) | ~11% |
-| Jogo ao acaso | ~17% |
-| **Bolão do programa (modo Virada, fuga mais rigorosa)** | **~28%** |
+| Só datas (1 a 31) | ~6% |
+| Jogo ao acaso | ~13% |
+| **Bolão do programa (modo Virada, fuga mais rigorosa)** | **~24%** |
 
 É onde o programa mais faz diferença. Com um prêmio do tamanho da última Virada
 (R$ 1,09 bilhão), cada R$ 1 do bolão do programa volta **~R$ 0,92**, contra
@@ -313,14 +314,87 @@ Exemplo: Mega-Sena, 10 jogos, 3 concursos por semana, 1 ano (R$ 9.360): metade d
 anos termina sem nenhum prêmio, 27% têm um prêmio de R$ 1.000 ou mais e ~1% recupera
 o gasto. O custo esperado do ano é de ~R$ 5.900.
 
-## 8. Limitações
+## 8. Revisão de 29/12/2026
+
+### Algum método prevê o sorteio?
+
+Cada método escolhe os números de cada concurso usando só os sorteios anteriores
+([estudos/previsao.py](../estudos/previsao.py)). Acertos médios por jogo:
+
+| Método | Mega-Sena (2.499) | Lotofácil (3.265) | Quina (6.597) |
+|---|---|---|---|
+| Quentes (50 concursos) | 0,617 | 9,003 | 0,308 |
+| Frios (50 concursos) | 0,574 | 8,972 | 0,302 |
+| Mais atrasados | 0,575 | 9,027 | 0,308 |
+| Mais sorteados na história | 0,605 | 9,023 | 0,318 |
+| Repetir o último sorteio | 0,583 | 8,977 | 0,310 |
+| Cadeia de Markov | 0,601 | 9,018 | 0,308 |
+| Aprendizado de máquina (regressão logística) | 0,635 | 9,020 | 0,318 |
+| **Acaso (teoria)** | **0,600** | **9,000** | **0,3125** |
+| Variação normal com tantos testes | 0,556 a 0,644 | 8,934 a 9,066 | 0,292 a 0,333 |
+
+O maior desvio é o do aprendizado de máquina na Mega (2,5 erros-padrão). Com ~30 testes,
+um desvio desses aparece por sorte em cerca de 1 a cada 4 vezes. Investigado: as
+probabilidades que ele dá aos números são **piores** que a uniforme (verossimilhança
+menor), e ele fez 0 ou 1 quadra em 2.499 concursos, quando o acaso faria 1,1. Não serve
+para escolher números.
+
+### A popularidade pesa diferente em cada faixa
+
+Havia dois erros na conta dos prêmios:
+
+1. O modelo é medido na quadra e era usado igual em todas as faixas. Para dividir a sena,
+   os outros precisam ter os 6 números iguais, então o efeito lá é mais forte.
+2. Na quadra, a conta usava os 6 números do jogo. Mas quem faz quadra acertou só 4 deles;
+   os outros 2 sorteados são de fora. O ganho era exagerado.
+
+Agora cada faixa tem a sua curva (`log(ganhadores) = θ·s + c·s²`, regressão de Poisson
+com `s` medido em concursos fora do treino). O prêmio principal, com poucos ganhadores,
+parte da faixa logo abaixo e só se afasta dela conforme os dados. Conferência com os
+**prêmios reais** de 500 concursos que o modelo não viu
+([estudos/validar_premios.py](../estudos/validar_premios.py)): quanto jogos impopulares
+receberam, comparados a jogos ao acaso.
+
+| Faixa | Real | Modelo novo | Modelo antigo |
+|---|---|---|---|
+| Mega-Sena, quadra | 1,26x | 1,28x | 1,73x |
+| Mega-Sena, quina | 1,29x | 1,36x | 1,73x |
+| Quina, duque | 1,10x | 1,09x | 1,27x |
+| Quina, terno | 1,22x | 1,19x | 1,27x |
+| Quina, quadra | 1,34x | 1,28x | 1,27x |
+| Lotofácil, 14 pontos | 1,29x | 1,12x | 1,14x |
+
+### Quantos ganhadores esperar
+
+Antes, a média dos concursos recentes. Agora, as vendas previstas para o próximo
+concurso: se acumulou, as do último × o crescimento típico; se saiu ganhador, a mediana
+de depois de um ganhador. Na Virada, as vendas da última dão ~8 ganhadores da sena (a
+média usada antes dava 6). Com o prêmio de R$ 1 bilhão, cada R$ 1 volta ~R$ 0,40 em um
+jogo comum e ~R$ 0,70 a 0,76 no bolão do programa.
+
+### Cobertura na Lotofácil (site)
+
+Os jogos são escolhidos para que, juntos, saiam premiados no maior número possível de
+8.000 sorteios simulados, e depois melhorados trocando um número por vez. A chance de
+cada jogo não muda, nem o retorno médio: cai a chance de o bolão sair sem nada.
+
+| Jogos | Ao acaso | Antes | Agora |
+|---|---|---|---|
+| 5 | 43% | 46% | 49% |
+| 10 | 67% | 73% | 77% |
+| 20 | 89% | 93% | 96% |
+
+Na Quina e na Mega o mesmo método não trouxe ganho sem perder na divisão do prêmio, e o
+app continua com o método anterior.
+
+## 9. Limitações
 
 - A popularidade é medida nas faixas menores (quadra, duque, 11 pontos). O estudo
   dos acúmulos (seção 6) confirma que ela também vale para o prêmio principal.
 - As preferências do público mudam com o tempo, por isso o modelo usa só os
   concursos recentes e é recalculado a cada atualização.
-- O número esperado de ganhadores (λ) usa a média recente; prêmios muito acumulados
-  atraem mais apostas, então λ real cresce um pouco com o prêmio.
+- O número esperado de ganhadores (λ) vem das vendas previstas, que erram em média de 8%
+  (Quina) a 17% (Mega).
 - O imposto usa 30% sobre a parte acima de R$ 2.428,80 (referência; confira a regra).
 - As chances seguem a tabela da Caixa, que arredonda para o inteiro mais próximo.
   Única diferença: na quadra da Quina, a conta dá 64.106,7, que arredonda para

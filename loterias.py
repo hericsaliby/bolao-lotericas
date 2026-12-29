@@ -648,7 +648,7 @@ class App(tk.Tk):
             return None
         cfg = MODOS[m]
         F = sum(modelo.divisao(j) for j in jogos) / len(jogos)
-        rel = sum(modelo.premio_relativo(j) for j in jogos) / len(jogos)
+        rel = modelo.premios_do_bolao(jogos)
         args = (cfg, m, ctx["premio"], ctx["lam"], ctx["valores"])
         fatia = lambda f: (1 - math.exp(-ctx["lam"] * f)) / (ctx["lam"] * f)
         saida = {"virada": ctx["virada"], "lam": ctx["lam"],

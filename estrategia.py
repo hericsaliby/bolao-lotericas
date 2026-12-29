@@ -16,6 +16,9 @@ from dados import MODOS
 
 ULTIMOS_N = 50  # concursos recentes usados nas estatísticas de quentes/frios
 
+# Faixas com valor fixo (o prêmio não é dividido entre os ganhadores)
+FAIXAS_FIXAS = {"Lotofácil": {11, 12, 13}}
+
 ESTILOS = {
     "populares": "Evitar números populares (recomendado)",
     "aleatorio": "Totalmente aleatório",
@@ -73,6 +76,51 @@ def tem_sequencia(jogo, tamanho=3):
 
 # ---------- quais números o público prefere ----------
 
+def _resolver(m, v):
+    """Resolve o sistema linear m·x = v (matrizes pequenas)."""
+    n = len(v)
+    m = [list(linha) + [v[i]] for i, linha in enumerate(m)]
+    for i in range(n):
+        p = max(range(i, n), key=lambda r: abs(m[r][i]))
+        m[i], m[p] = m[p], m[i]
+        if abs(m[i][i]) < 1e-12:
+            raise ValueError("sistema sem solução")
+        for r in range(n):
+            if r != i:
+                f = m[r][i] / m[i][i]
+                m[r] = [x - f * y for x, y in zip(m[r], m[i])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def _poisson(xs, ganh, base, inicio, prior=None):
+    """Regressão de Poisson: ganhadores ~ base * exp(x·w). prior: [(média, desvio) ou None]."""
+    w = list(inicio)
+    k = len(w)
+    for _ in range(30):
+        grad, hess = [0.0] * k, [[0.0] * k for _ in range(k)]
+        for x, g, b in zip(xs, ganh, base):
+            mu = b * math.exp(max(-20.0, min(20.0, sum(a * c for a, c in zip(x, w)))))
+            for i in range(k):
+                grad[i] += x[i] * (g - mu)
+                for j in range(k):
+                    hess[i][j] += mu * x[i] * x[j]
+        for i, p in enumerate(prior or []):
+            if p:
+                grad[i] -= (w[i] - p[0]) / p[1] ** 2
+                hess[i][i] += 1 / p[1] ** 2
+        passo = _resolver(hess, grad)
+        w = [a + d for a, d in zip(w, passo)]
+        if max(abs(d) for d in passo) < 1e-7:
+            break
+    return w
+
+
+# integração numérica de uma normal (Gauss-Hermite, 7 pontos): (posição, peso)
+_GH7 = [(0.0, 0.4571428571), (1.1544053948, 0.2401231786), (-1.1544053948, 0.2401231786),
+        (2.3667594107, 0.0307571240), (-2.3667594107, 0.0307571240),
+        (3.7504397177, 0.0005482689), (-3.7504397177, 0.0005482689)]
+
+
 class ModeloPopularidade:
     """Estima quanto cada número é apostado pelo público.
 
@@ -92,10 +140,99 @@ class ModeloPopularidade:
             return
         self.concursos_usados = len(linhas)
         self.pesos = self._ajustar(linhas)
-        # normaliza: um jogo sorteado ao acaso vale 1,0 em média
-        rng = secrets.SystemRandom()
-        amostra = [rng.sample(numeros_de(cfg), cfg["aposta"]) for _ in range(3000)]
-        self._norma = sum(math.exp(self._soma(j)) for j in amostra) / len(amostra)
+        self._preparar()
+        self._calibrar(linhas, premios)
+
+    def _preparar(self):
+        """Média e desvio da soma dos pesos em um sorteio qualquer."""
+        k, vals = self.cfg["sorteio"], list(self.pesos.values())
+        n = len(vals)
+        self.media = sum(vals) / n
+        var = sum((v - self.media) ** 2 for v in vals) / n
+        self.desvio = math.sqrt(k * var * (n - k) / (n - 1))
+
+    def _calibrar(self, linhas, premios, blocos=5):
+        """Quanto a popularidade pesa em CADA faixa (medida em concursos fora do treino).
+
+        O modelo é treinado na faixa mais comum. Nas faixas de cima o efeito é mais forte:
+        para dividir a sena, os outros precisam ter os 6 números iguais, não só 4. Para
+        cada faixa: log(ganhadores) = theta·s + curva·s², com s = soma dos pesos.
+        No prêmio principal há poucos ganhadores; ele parte da faixa logo abaixo e só se
+        afasta dela se os dados mostrarem (fator kappa).
+        """
+        cfg, principal = self.cfg, self.cfg["sorteio"]
+        s = [0.0] * len(linhas)
+        for f in range(blocos):
+            fora = [i for i in range(len(linhas)) if (i // 50) % blocos == f]
+            if not fora:
+                continue
+            treino = [l for i, l in enumerate(linhas) if (i // 50) % blocos != f]
+            b = self._ajustar(treino, voltas=20)
+            media = sum(b.values()) / len(b)
+            for i in fora:
+                s[i] = sum(b[d] - media for d in linhas[i][0])
+        self.calib = {}
+        for a in sorted((a for a in cfg["faixas"] if 0 < a < principal)):
+            xs, ganh, base = self._faixa(linhas, premios, a, s)
+            self.calib[a] = (1.0, 0.0)
+            if sum(ganh) < 5000 or len(xs) < 200:
+                continue
+            try:
+                _, t, c = _poisson(xs, ganh, base, [0.0, 1.0, 0.0])
+            except (ValueError, OverflowError):
+                continue
+            if t > 0:
+                self.calib[a] = (t, max(0.0, c))
+        self.abaixo = max(self.calib) if self.calib else None
+        self.kappa = 1.0
+        xs, ganh, base = self._faixa(linhas, premios, principal, s)
+        if self.abaixo and sum(ganh) >= 30:
+            xs = [(1.0, self._log_pop(x[1], self.abaixo)) for x in xs]
+            try:
+                self.kappa = max(0.0, _poisson(xs, ganh, base, [0.0, 1.0], [None, (1.0, 0.3)])[1])
+            except (ValueError, OverflowError):
+                pass
+        self._norma = self._media_normal(0.0, self.desvio, lambda x: math.exp(self._log_pop(x)))
+        self._norma_rel = {a: self._media_normal(0.0, self.desvio,
+                                                 lambda x, a=a: math.exp(-self._log_pop(x, a)))
+                           for a in self.calib}
+
+    def _faixa(self, linhas, premios, a, s, viz=50):
+        """(x, ganhadores, ganhadores normais para a arrecadação) dos concursos da faixa."""
+        g, v = [], []
+        for _, _, n in linhas:
+            p = premios[n]
+            g.append(p["faixas"].get(str(a), [0, 0])[0] or 0)
+            v.append(p["arrecadado"])
+        ag, av = [0.0], [0.0]
+        for x, y in zip(g, v):
+            ag.append(ag[-1] + x)
+            av.append(av[-1] + y)
+        xs, ganh, base = [], [], []
+        for i in range(len(g)):
+            i0, i1 = max(0, i - viz), min(len(g), i + viz + 1)
+            taxa = (ag[i1] - ag[i0]) / (av[i1] - av[i0])
+            if taxa > 0:
+                xs.append((1.0, s[i], s[i] ** 2))
+                ganh.append(g[i])
+                base.append(taxa * v[i])
+        return xs, ganh, base
+
+    def _log_pop(self, s, a=None):
+        """log da popularidade na faixa a (None = prêmio principal)."""
+        fator = 1.0
+        if a is None:
+            if self.abaixo is None:
+                return s
+            a, fator = self.abaixo, self.kappa
+        t, c = self.calib[a]
+        if c > 0:
+            s = max(s, -t / (2 * c))  # depois do mínimo da curva não há dados: para de cair
+        return fator * (t * s + c * s * s)
+
+    @staticmethod
+    def _media_normal(mu, desvio, f):
+        return sum(p * f(mu + desvio * z) for z, p in _GH7)
 
     def _linhas(self, resultados, premios):
         ref = str(self.cfg["ref"])
@@ -104,14 +241,14 @@ class ModeloPopularidade:
             p = premios.get(n) or {}
             f, arrec = p.get("faixas", {}).get(ref), p.get("arrecadado")
             if f and f[0] > 0 and arrec:
-                brutas.append((resultados[n], math.log(f[0] / arrec)))
+                brutas.append((resultados[n], math.log(f[0] / arrec), n))
         brutas = brutas[-self.CONCURSOS:]
         # tira a tendência (preço da aposta muda com o tempo): compara com os vizinhos
-        ys = [y for _, y in brutas]
+        ys = [y for _, y, _ in brutas]
         linhas = []
-        for i, (dz, y) in enumerate(brutas):
+        for i, (dz, y, n) in enumerate(brutas):
             viz = sorted(ys[max(0, i - 20):i + 21])
-            linhas.append((dz, y - viz[len(viz) // 2]))
+            linhas.append((dz, y - viz[len(viz) // 2], n))
         return linhas
 
     def _ajustar(self, linhas, lam=10.0, voltas=40):
@@ -119,7 +256,7 @@ class ModeloPopularidade:
         b = {d: 0.0 for d in nums}
         prev = [0.0] * len(linhas)
         onde = {d: [] for d in nums}
-        for i, (dz, _) in enumerate(linhas):
+        for i, (dz, _, _) in enumerate(linhas):
             for d in dz:
                 onde[d].append(i)
         for _ in range(voltas):
@@ -133,17 +270,52 @@ class ModeloPopularidade:
 
     def _soma(self, jogo):
         k = self.cfg["sorteio"] / self.cfg["aposta"]  # Lotomania: só 20 dos 50 contam
-        return k * sum(self.pesos[d] for d in jogo)
+        return k * sum(self.pesos[d] - self.media for d in jogo)
 
     def divisao(self, jogo):
-        """Quantas pessoas dividiriam o prêmio, comparado a um jogo comum (1,0)."""
+        """Quantas pessoas dividiriam o prêmio PRINCIPAL, comparado a um jogo comum (1,0)."""
         if not self.pesos:
             return 1.0
-        return math.exp(self._soma(jogo)) / self._norma
+        return math.exp(self._log_pop(self._soma(jogo))) / self._norma
+
+    def premios_relativos(self, jogo):
+        """{faixa dividida: quanto o prêmio renderia comparado a um jogo comum (1,0)}.
+
+        Quem faz a quadra acertou 4 dos seus números; os outros 2 sorteados são de fora do
+        jogo. Só os números que realmente saíram contam na divisão.
+        """
+        if not self.pesos:
+            return {}
+        cfg, k = self.cfg, self.cfg["sorteio"]
+        dentro = [self.pesos[d] - self.media for d in jogo]
+        marcados = set(jogo)
+        fora = [p - self.media for d, p in self.pesos.items() if d not in marcados]
+
+        def parte(vals, q):  # média e variância da soma de q valores sem repetição
+            n = len(vals)
+            m = sum(vals) / n
+            v = sum((x - m) ** 2 for x in vals) / n
+            return q * m, (q * v * (n - q) / (n - 1) if n > 1 else 0.0)
+
+        saida = {}
+        for a in self.calib:
+            if a in FAIXAS_FIXAS.get(cfg["nome"], ()):
+                continue
+            (m1, v1), (m2, v2) = parte(dentro, a), parte(fora, k - a)
+            media = self._media_normal(m1 + m2, math.sqrt(max(0.0, v1 + v2)),
+                                       lambda x, a=a: math.exp(-self._log_pop(x, a)))
+            saida[a] = media / self._norma_rel[a]
+        return saida
 
     def premio_relativo(self, jogo):
-        """Quanto o prêmio renderia comparado a um jogo comum (2,0 = o dobro)."""
-        return 1 / self.divisao(jogo)
+        """Média das faixas divididas abaixo da principal (1,3 = 30% a mais que um jogo comum)."""
+        r = self.premios_relativos(jogo)
+        return sum(r.values()) / len(r) if r else 1.0
+
+    def premios_do_bolao(self, jogos):
+        """{faixa: prêmio relativo médio} do bolão."""
+        rs = [self.premios_relativos(j) for j in jogos]
+        return {a: sum(r[a] for r in rs) / len(rs) for a in rs[0]} if rs else {}
 
     def ranking(self):
         """Números do mais apostado para o menos apostado."""
