@@ -9,14 +9,21 @@
 
 const VERSAO_SITE = (/[?&]v=(\w+)/.exec(document.currentScript?.src || "") || [])[1];
 const MODOS = ["megasena", "lotofacil", "quina"];
+// O "Recomendado" usa em cada loteria a receita que se saiu melhor nas medições
+// (docs/METODOLOGIA.md, seção 4). Igual a ESTILOS/EXPLICA_ESTILO de estrategia.py.
+const NOME_ESTILO = { recomendado: "Recomendado", surpresinha: "Surpresinha" };
 const EXPLICA_ESTILO = {
-  populares: "Usa números que pouca gente aposta (foge de datas de aniversário e sequências). " +
-    "A chance de ganhar é a mesma de qualquer jogo, mas se ganhar o prêmio é " +
-    "dividido com menos gente, então tende a ser maior.",
-  aleatorio: "Números sorteados ao acaso, como a Surpresinha da lotérica. " +
-    "Mesma chance de qualquer outro jogo.",
+  megasena: "Foge dos números que o público mais aposta (datas de aniversário, sequências). A chance é a mesma, mas, se acertar, o prêmio é dividido com menos gente.",
+  lotofacil: "Escolhe jogos que se completam: juntos eles cobrem mais resultados, e o bolão tem mais chance de levar algum prêmio.",
+  quina: "Faz as duas coisas: espalha os números entre os jogos, para ter mais chance de algum prêmio, e foge dos mais apostados, para dividir com menos gente.",
 };
-const NOME_ESTILO = { populares: "Evitar números populares", aleatorio: "Totalmente aleatório" };
+const EXPLICA_SURPRESINHA = "Números ao acaso, como a Surpresinha da lotérica. Cada jogo tem a mesma chance de sempre, mas o bolão fica sem as vantagens do Recomendado.";
+// médias medidas com 10 jogos: [o quê, Recomendado, Surpresinha]
+const COMPARA_ESTILO = {
+  megasena: [["Chance de algum prêmio", "0,4%", "0,4%"], ["Prêmio se acertar a quadra", "+40%", "normal"], ["Prêmio se acertar a quina", "+50%", "normal"]],
+  lotofacil: [["Chance de algum prêmio", "77%", "67%"], ["Prêmio se acertar 14 pontos", "normal", "normal"]],
+  quina: [["Chance de algum prêmio", "27%", "25%"], ["Prêmio se acertar o terno", "+15%", "normal"], ["Prêmio se acertar a quadra", "+25%", "normal"]],
+};
 const FORCA_EFEITO = {
   megasena: "forte na sena: jogos populares são divididos com ~2,5x mais gente que os impopulares",
   quina: "médio: sorteios com números populares têm ~2x mais ganhadores na quadra",
@@ -26,6 +33,7 @@ const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quint
 
 const S = {
   modo: LSget("modo", "megasena"),
+  estilo: "recomendado",
   dados: {},
   geral: null,
   ultimos: null, // {modo, jogos, fixos, marcados: Set}
@@ -289,6 +297,14 @@ function gerarBolao(d, quantidade, estilo, espalhar, fixos, rigor, tamanho = d.c
     usados.add(chave(c));
   }
   return escolhidos;
+}
+
+// Um estilo só para a pessoa escolher; a receita de cada loteria fica aqui.
+function gerarPorEstilo(d, quantidade, estilo, fixos, tamanho, previos) {
+  if (estilo === "surpresinha") return gerarBolao(d, quantidade, "aleatorio", false, fixos, 1, tamanho, previos);
+  if (d.cfg.ate <= 25) return gerarCobertura(d, quantidade, "populares", fixos, tamanho, previos);
+  // na Mega, fugir mais dos populares não tira chance de prêmio; na Quina tira
+  return gerarBolao(d, quantidade, "populares", true, fixos, d.modo === "megasena" ? 0.60 : 0.10, tamanho, previos);
 }
 
 // Escolhe os jogos que, juntos, saem premiados no maior número de sorteios simulados.
@@ -624,7 +640,6 @@ async function atualizarTudoDaCaixa() {
   const ok = await Promise.all(MODOS.map((m) => atualizarDaCaixa(m).catch((e) => { S.caixa.erro = String(e); return false; })));
   S.caixa.estado = ok.some(Boolean) ? "ok" : "falhou";
   S.caixa.hora = agoraTxt().slice(-5);
-  marcarViradaSozinho();
   mostrarPainel();
   conferirAoAbrir();
   if (S.tela === "apostas") mostrarApostas();
@@ -633,12 +648,15 @@ async function atualizarTudoDaCaixa() {
 
 // ---------- tela: painel e opções ----------
 
-function viradaAtiva() { return S.modo === "megasena" && $("virada").checked; }
+function proximoEhVirada() { return !!dataDaVirada(S.dados.megasena.info?.data); }
+// a Caixa vende a Virada junto com os concursos comuns no fim do ano: só aí a pessoa precisa dizer
+function podeMarcarVirada() { return !proximoEhVirada() && new Date().getMonth() >= 10; }
+function viradaAtiva(m = S.modo) {
+  return m === "megasena" && (proximoEhVirada() || (podeMarcarVirada() && $("virada").checked));
+}
 function ctxAtual(m = S.modo) {
   const d = S.dados[m];
-  // se o próximo concurso é a Virada, as contas são as dela mesmo com a opção desmarcada
-  const virada = m === "megasena" && ($("virada").checked || dataDaVirada(d.info?.data));
-  return virada && d.ctx.virada ? d.ctx.virada : d.ctx.normal;
+  return viradaAtiva(m) && d.ctx.virada ? d.ctx.virada : d.ctx.normal;
 }
 
 function mostrarPainel() {
@@ -669,7 +687,7 @@ function mostrarPainel() {
     : (d.atualizado_em ? `Dados de ${esc(d.atualizado_em)}` : "Dados salvos");
   $("p-atualizado").innerHTML = `${situacao} • <a href="#" id="recarregar" style="color:#fff">atualizar agora</a>`;
   $("recarregar").onclick = (e) => { e.preventDefault(); atualizarTudoDaCaixa(); };
-  $("linha-virada").hidden = S.modo !== "megasena";
+  $("linha-virada").hidden = S.modo !== "megasena" || !podeMarcarVirada();
   $("fixos").value = (LSget("fixos", {})[S.modo]) || "";
   explicar();
   mostrarSugestao();
@@ -689,10 +707,18 @@ function lerFixos(texto, cfg) {
 
 function explicar() {
   const d = S.dados[S.modo], cfg = d.cfg;
-  const p = [`<p>ℹ️ ${EXPLICA_ESTILO[$("estilo").value]}</p>`];
-  if (viradaAtiva()) p.push("<p>★ Mega da Virada: costuma ter vários ganhadores da sena, então fugir dos números populares vale muito mais. O app foge deles com mais rigor.</p>");
-  if ($("espalhar").checked) p.push("<p>✔ Espalhar: os jogos repetem o mínimo de números entre si. Não muda o retorno médio, mas diminui a chance de o bolão sair sem nenhum prêmio.</p>");
-  else p.push('<p class="alerta">⚠ Espalhar desmarcado: os jogos podem repetir muitos números entre si e o grupo tem menos chance de levar algum prêmio. Recomendado deixar marcado.</p>');
+  const surpresa = S.estilo === "surpresinha";
+  document.querySelectorAll("#estilos button").forEach((b) => {
+    b.classList.toggle("ativa", b.dataset.estilo === S.estilo);
+    b.setAttribute("aria-pressed", b.dataset.estilo === S.estilo);
+  });
+  const cl = (x) => (x === surpresa ? ' class="sel"' : "");
+  $("explica-estilo").innerHTML = `<p>${surpresa ? EXPLICA_SURPRESINHA : EXPLICA_ESTILO[S.modo]}</p>` +
+    `<table class="compara"><tr><th>Média com 10 jogos</th><th${cl(false)}>Recomendado</th><th${cl(true)}>Surpresinha</th></tr>` +
+    COMPARA_ESTILO[S.modo].map(([o, a, b]) => `<tr><td>${o}</td><td${cl(false)}>${a}</td><td${cl(true)}>${b}</td></tr>`).join("") + "</table>";
+  $("s-estilo").textContent = `Os números saem no estilo ${NOME_ESTILO[S.estilo]} (dá para trocar logo abaixo).`;
+  const p = [];
+  if (viradaAtiva()) p.push("<p>★ Mega da Virada: costuma ter vários ganhadores da sena, então dividir com menos gente vale ainda mais.</p>");
   try {
     const fixos = lerFixos($("fixos").value, cfg);
     if (fixos.length) {
@@ -803,23 +829,21 @@ function gerar(opcao = null, pessoas = 1, botao = $("btn-gerar")) {
     $("qtd").value = qtd;
   }
   const partes = opcao ? opcao.partes : [[cfg.aposta, qtd]];
-  const estilo = $("estilo").value, espalhar = $("espalhar").checked, virada = viradaAtiva();
+  const estilo = S.estilo;
   const btn = botao, rotulo = btn.textContent;
   btn.disabled = true; btn.textContent = "GERANDO...";
   setTimeout(() => {
     try {
       const jogos = [];
       for (const [tam, q] of partes) {
-        jogos.push(...(espalhar && cfg.ate <= 25
-          ? gerarCobertura(d, q, estilo, fixos, tam, jogos.slice())
-          : gerarBolao(d, q, estilo, espalhar, fixos, virada ? 0.35 : 0.10, tam, jogos.slice())));
+        jogos.push(...gerarPorEstilo(d, q, estilo, fixos, tam, jogos.slice()));
       }
       if (!jogos.length) throw new Error('Com esses números fixos não sobrou nenhum jogo novo (todos já foram gerados ou sorteados). Tire um ou mais números de "Meus números".');
       const g = LSget("gerados." + S.modo, []);
       LSset("gerados." + S.modo, g.concat(jogos.map(chave)).slice(-5000));
       const av = avaliarBolao(d, jogos);
       av.decisao = decisaoBolao(d, jogos, ctxAtual());
-      S.ultimos = { modo: S.modo, jogos, fixos, marcados: new Set(), estilo, espalhar, pedidos: qtd, pessoas, av, quando: agoraTxt() };
+      S.ultimos = { modo: S.modo, jogos, fixos, marcados: new Set(), estilo, pedidos: qtd, pessoas, av, quando: agoraTxt() };
       mostrarJogos();
       $("saida").scrollIntoView({ behavior: "smooth" });
     } catch (e) { alert(e.message); }
@@ -835,7 +859,7 @@ function mostrarJogos() {
   const h = [];
   h.push('<div class="cartao">');
   h.push(`<div class="topo-jogos"><h2>${cfg.nome}${dec && dec.virada ? " — Virada" : ""}</h2><span class="nota">${u.quando}</span></div>`);
-  h.push(`<div class="nota">${NOME_ESTILO[u.estilo]}${u.espalhar ? ", espalhados" : ""}</div>`);
+  h.push(`<div class="nota">Estilo: ${NOME_ESTILO[u.estilo]}</div>`);
   const custo = custoJogos(u.jogos, cfg), maiores = u.jogos.some((j) => j.length > cfg.aposta);
   h.push(`<p><b>${plural(u.jogos.length, "jogo")} • ${reais(custo)}</b>${u.pessoas > 1 ? ` • ${u.pessoas} pessoas, ${reais(cota(custo, u.pessoas))} cada` : ""}</p>`);
   if (u.fixos.length) h.push(`<p class="bom">Seus números em todos os jogos: ${u.fixos.map(dd).join(" ")} (bolinha cheia)</p>`);
@@ -1219,16 +1243,9 @@ function irPara(tela) {
 }
 function trocarModo(m) {
   S.modo = m; LSset("modo", m);
-  marcarViradaSozinho();
   mostrarPainel(); mostrarJogos();
   if (S.tela !== "gerar") irPara(S.tela);
 }
-function marcarViradaSozinho() {
-  const info = S.dados.megasena.info || {};
-  // marca sempre que o próximo é a Virada, a não ser que a pessoa tenha desmarcado
-  if (dataDaVirada(info.data) && LSget("virada_nao", "") !== info.data) $("virada").checked = true;
-}
-
 async function iniciar() {
   try { await carregar(); }
   catch (e) {
@@ -1239,13 +1256,8 @@ async function iniciar() {
   document.querySelectorAll("#menu button").forEach((b) => { b.onclick = () => irPara(b.dataset.tela); });
   $("menos").onclick = () => { $("qtd").value = Math.max(1, (+$("qtd").value || 1) - 1); };
   $("mais").onclick = () => { $("qtd").value = Math.min(50, (+$("qtd").value || 0) + 1); };
-  $("estilo").onchange = explicar;
-  $("espalhar").onchange = explicar;
-  $("virada").onchange = () => {
-    const data = S.dados.megasena.info?.data;
-    LSset("virada_nao", !$("virada").checked && dataDaVirada(data) ? data : "");
-    mostrarPainel();
-  };
+  document.querySelectorAll("#estilos button").forEach((b) => { b.onclick = () => { S.estilo = b.dataset.estilo; explicar(); }; });
+  $("virada").onchange = mostrarPainel;
   $("fixos").oninput = salvarFixos;
   $("btn-volante").onclick = abrirVolante;
   $("btn-limpar").onclick = () => { $("fixos").value = ""; salvarFixos(); };
@@ -1268,7 +1280,6 @@ async function iniciar() {
   $("btn-manual").onclick = adicionarManual;
   $("btn-simular").onclick = simular;
   if (!MODOS.includes(S.modo)) S.modo = "megasena";
-  marcarViradaSozinho();
   mostrarPainel();
   contarCarrinho();
   conferirAoAbrir();

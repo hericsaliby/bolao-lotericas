@@ -168,3 +168,11 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .opcao.melhor { border: 2px solid var(--cor); }
 .opcao .selo { color: var(--cor); font-size: 13px; font-weight: 700; }
 .opcao button { width: 100%; margin-top: 8px; }
+
+.estilos { display: flex; gap: 8px; }
+.estilos button { flex: 1; padding: 12px 6px; font-weight: 700; border: 2px solid var(--cor); color: var(--cor); }
+.estilos button.ativa { background: var(--cor); color: #fff; }
+.compara { width: 100%; border-collapse: collapse; font-size: 13px; }
+.compara th, .compara td { padding: 5px 4px; text-align: center; border-top: 1px solid rgba(0, 0, 0, .1); }
+.compara th:first-child, .compara td:first-child { text-align: left; font-weight: 400; }
+.compara .sel { font-weight: 700; color: var(--cor); }

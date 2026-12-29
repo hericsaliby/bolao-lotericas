@@ -114,10 +114,8 @@ class App(tk.Tk):
         self.minsize(700, 600)
         self.modo = tk.StringVar(value="megasena")
         self.qtd = tk.IntVar(value=10)
-        self.estilo = tk.StringVar(value=E.ESTILOS["populares"])
-        self.espalhar = tk.BooleanVar(value=True)
+        self.estilo = tk.StringVar(value="recomendado")
         self.virada = tk.BooleanVar(value=False)  # jogos para a Mega da Virada
-        self._virada_auto = None                  # data em que a Virada foi marcada sozinha
         self.prefs = carregar_prefs()
         self.prefs.setdefault("fixos", {})
         self.fixos_txt = tk.StringVar(value=self.prefs["fixos"].get("megasena", ""))
@@ -189,14 +187,11 @@ class App(tk.Tk):
         tk.Label(linha, text="Jogos:", font=("Segoe UI", 10)).pack(side="left")
         ttk.Spinbox(linha, from_=1, to=50, width=4, textvariable=self.qtd).pack(side="left", padx=(4, 12))
         tk.Label(linha, text="Estilo:", font=("Segoe UI", 10)).pack(side="left")
-        combo = ttk.Combobox(linha, textvariable=self.estilo, values=list(E.ESTILOS.values()),
-                             state="readonly", width=40)
-        combo.pack(side="left", padx=4)
-        combo.bind("<<ComboboxSelected>>", lambda e: self._explicar_estilo())
-        tk.Checkbutton(linha, text="Espalhar os jogos", variable=self.espalhar,
-                       font=("Segoe UI", 10), command=self._explicar_estilo).pack(side="left", padx=8)
-        # Mega da Virada: só aparece na Mega-Sena
-        self.chk_virada = tk.Checkbutton(linha, text="Mega da Virada", variable=self.virada,
+        for chave, nome in E.ESTILOS.items():
+            tk.Radiobutton(linha, text=nome, variable=self.estilo, value=chave,
+                           font=("Segoe UI", 10), command=self._explicar_estilo).pack(side="left", padx=2)
+        # Só aparece na Mega em novembro e dezembro, enquanto o próximo concurso não é a Virada
+        self.chk_virada = tk.Checkbutton(linha, text="Bolão da Mega da Virada", variable=self.virada,
                                          font=("Segoe UI", 10, "bold"), fg="#b8860b",
                                          command=self._virada_mudou)
 
@@ -255,27 +250,17 @@ class App(tk.Tk):
                                font=("Segoe UI", 9))
         self.status.pack(fill="x")
 
-    EXPLICA_ESTILO = {
-        "populares": "Usa números que pouca gente aposta (foge de datas de aniversário e sequências). "
-                     "A chance de ganhar é a mesma de qualquer jogo, mas se ganhar o prêmio é "
-                     "dividido com menos gente, então tende a ser maior.",
-        "aleatorio": "Números sorteados ao acaso, como a Surpresinha da lotérica. "
-                     "Mesma chance de qualquer outro jogo.",
-    }
-
     def _explicar_estilo(self):
-        texto = "ℹ  " + self.EXPLICA_ESTILO[self._estilo_chave()]
-        if self.virada.get() and self.modo.get() == "megasena":
-            texto += ("\n★  Mega da Virada: costuma ter vários ganhadores da sena, então fugir dos "
-                      "números populares vale muito mais. O programa foge deles com mais rigor.")
-        if self.espalhar.get():
-            texto += ("\n✔  Espalhar: os jogos repetem o mínimo de números entre si. Não muda o "
-                      "retorno médio, mas diminui a chance de o bolão sair sem nenhum prêmio.")
-            cor = "#333"
+        m = self.modo.get()
+        if self.estilo.get() == "surpresinha":
+            texto = "ℹ  " + E.EXPLICA_SURPRESINHA
         else:
-            texto += ("\n⚠  Espalhar desmarcado: os jogos podem repetir muitos números entre si "
-                      "e o grupo tem menos chance de levar algum prêmio. Recomendado deixar marcado.")
-            cor = "#a15c00"
+            texto = "ℹ  " + E.EXPLICA_ESTILO[m]
+        texto += f"\n✔  Recomendado, média com 10 jogos: {E.COMPARA_ESTILO[m]}."
+        if self._virada_ativa(m):
+            texto += ("\n★  Mega da Virada: costuma ter vários ganhadores da sena, então dividir "
+                      "com menos gente vale ainda mais.")
+        cor = "#333"
         m = self.modo.get()
         cfg = MODOS[m]
         try:
@@ -373,21 +358,27 @@ class App(tk.Tk):
             b.config(bg=MODOS[m]["cor"] if ativo else "#e8e8e8",
                      fg="white" if ativo else "black", selectcolor=MODOS[m]["cor"])
         self.btn_gerar.config(bg=cfg["cor"], activebackground=cfg["cor"])
-        if self.modo.get() == "megasena":
-            self.chk_virada.pack(side="left", padx=4)
-        else:
-            self.chk_virada.pack_forget()
-        self._marcar_virada_sozinho()
+        self._mostrar_opcao_virada()
         self._explicar_estilo()
         self._mostrar_painel()
         self._mostrar_status()
 
-    def _marcar_virada_sozinho(self):
-        """Quando o próximo concurso da Mega é o da Virada (31/12 ou 01/01), marca a opção (uma vez)."""
-        info = self.proximos.get("megasena") or {}
-        if D.eh_virada("megasena", info) and self._virada_auto != info.get("data"):
-            self._virada_auto = info.get("data")
-            self.virada.set(True)
+    def _proximo_eh_virada(self):
+        return D.eh_virada("megasena", self.proximos.get("megasena"))
+
+    def _pode_marcar_virada(self):
+        """No fim do ano a Caixa vende a Virada junto com os concursos comuns: só aí pergunta."""
+        return not self._proximo_eh_virada() and datetime.now().month >= 11
+
+    def _virada_ativa(self, m):
+        return m == "megasena" and (self._proximo_eh_virada()
+                                    or (self._pode_marcar_virada() and self.virada.get()))
+
+    def _mostrar_opcao_virada(self):
+        if self.modo.get() == "megasena" and self._pode_marcar_virada():
+            self.chk_virada.pack(side="left", padx=8)
+        else:
+            self.chk_virada.pack_forget()
 
     def _virada_mudou(self):
         self._explicar_estilo()
@@ -395,8 +386,7 @@ class App(tk.Tk):
 
     def _contexto(self, m):
         """Parâmetros de decisão do próximo concurso (com cache por atualização)."""
-        # se o próximo concurso é a Virada, as contas são as dela mesmo com a opção desmarcada
-        virada = m == "megasena" and (self.virada.get() or D.eh_virada(m, self.proximos.get(m)))
+        virada = self._virada_ativa(m)
         chave = (m, virada)
         if chave not in self._contextos:
             self._contextos[chave] = D.contexto(m, MODOS[m], self.resultados[m], self.premios[m],
@@ -524,7 +514,7 @@ class App(tk.Tk):
         self.hora_atualizacao = datetime.now().strftime("%H:%M")
         self.atualizando = False
         self._contextos.clear()  # dados novos: recalcula valor esperado e Virada
-        self._marcar_virada_sozinho()
+        self._mostrar_opcao_virada()
         self._mostrar_painel()
         self._mostrar_status("Resultados atualizados" if online else "Sem internet")
         self._explicar_estilo()  # agora com o modelo, avisa se os números fixos são populares
@@ -578,9 +568,6 @@ class App(tk.Tk):
 
     # ---------- geração ----------
 
-    def _estilo_chave(self):
-        return next((k for k, v in E.ESTILOS.items() if v == self.estilo.get()), "populares")
-
     def _sincronizar_gerados(self):
         """Junta o histórico do arquivo com o desta janela (duas janelas não se apagam)."""
         disco = carregar_gerados()
@@ -610,8 +597,7 @@ class App(tk.Tk):
         except ValueError as e:
             messagebox.showerror("Meus números", str(e))
             return
-        estilo, espalhar = self._estilo_chave(), self.espalhar.get()
-        virada = m == "megasena" and self.virada.get()
+        estilo = self.estilo.get()
         ctx = self._contexto(m)
         self._sincronizar_gerados()
         self.gerando = True
@@ -621,11 +607,7 @@ class App(tk.Tk):
         def tarefa():
             try:
                 modelo = self.modelos.get(m) or E.ModeloPopularidade(resultados, premios, MODOS[m])
-                if m == "lotofacil" and espalhar:
-                    jogos = E.gerar_cobertura(m, qtd, resultados, gerados, estilo, modelo, fixos)
-                else:
-                    jogos = E.gerar_bolao(m, qtd, resultados, gerados, estilo, espalhar, modelo,
-                                          fixos=fixos, rigor=0.35 if virada else 0.10)
+                jogos = E.gerar_jogos(m, qtd, resultados, gerados, estilo, modelo, fixos)
                 if not jogos:
                     raise ValueError("Com esses números fixos não sobrou nenhum jogo novo "
                                      "(todos já foram gerados ou sorteados). "
@@ -686,8 +668,7 @@ class App(tk.Tk):
         p = []
         dec0 = av.get("decisao") or {}
         p.append((f"{cfg['nome']}" + (" — MEGA DA VIRADA" if dec0.get("virada") else "")
-                  + f" — {agora} — {E.ESTILOS[estilo]}"
-                  + (", espalhados" if self.espalhar.get() else "") + "\n", "titulo"))
+                  + f" — {agora} — {E.ESTILOS[estilo]}\n", "titulo"))
         if fixos:
             p.append((f"Seus números em todos os jogos: "
                       f"{' '.join(f'{d:02d}' for d in fixos)}  (marcados com *)\n", "bom"))

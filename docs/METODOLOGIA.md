@@ -92,7 +92,7 @@ números todo mundo acaba marcando quase os mesmos números.
 
 ### Resultado no bolão
 
-Bolão de 10 jogos com "evitar números populares" e "espalhar" ligados: nas faixas
+Bolão de 10 jogos com a receita da v1.2.0 (na Mega, a atual rende um pouco mais: ver seção 4): nas faixas
 com muitos ganhadores, o prêmio esperado por ganhador é **~1,3x** (quadra) e **~1,4x**
 (quina) o de um jogo comum na Mega-Sena, e **~1,1x a 1,2x** na Quina (a versão anterior
 dizia 1,5x e 1,25x: ver seção 8). No prêmio principal, onde quase sempre há 0 ou 1 ganhador, o efeito aparece
@@ -116,9 +116,24 @@ Para jogos ao acaso, a referência é exata: `1 − (1 − p)^n`. Para o bolão 
 são simulados até 250 mil sorteios, e o programa só mostra diferença quando ela
 passa de 2,5 erros-padrão.
 
-Cuidado observado nos testes: "evitar populares" **sem** espalhar concentra os
-jogos nos mesmos números (na Lotofácil, a chance de algum prêmio cai para 29%).
-Por isso as duas opções vêm ligadas.
+### Um estilo só (v1.3.0)
+
+Até a v1.2.0 a pessoa combinava três controles (evitar populares, espalhar e Mega da
+Virada). Medindo todas as combinações, uma receita por loteria basta (10 jogos; "rigor" é
+a fração de candidatos que segue para a escolha do menos popular):
+
+| Loteria | Receita do Recomendado | Algum prêmio | Surpresinha | Prêmio por ganhador |
+|---|---|---|---|---|
+| Mega-Sena | foge muito dos populares (rigor 0,60) | 0,43% | 0,43% | quadra +39%, quina +51% |
+| Quina | espalha e foge dos populares (rigor 0,10) | 27% | 25% | terno +16%, quadra +24% |
+| Lotofácil | cobertura | 77% | 67% | 14 pontos +3% |
+
+- Na Mega, fugir mais não tira chance. Com 16 jogos na Virada, a volta de cada R$ 1 foi de
+  R$ 0,70 (rigor 0,35) para R$ 0,74; com 50 jogos, de R$ 0,65 para R$ 0,72.
+- Na Quina, rigor maior rende só ~2% a mais e, com 33 jogos, derruba a chance de 66% para 61%.
+- Na Lotofácil, trocar cobertura por popularidade rende ~1,5% a mais e derruba a chance de
+  77% para 59%. Não compensa.
+- Fugir dos populares sem espalhar é a pior combinação para a chance (Lotofácil: 52%).
 
 ## 5. Quantos jogos fazer (simulação de 150 mil sorteios)
 

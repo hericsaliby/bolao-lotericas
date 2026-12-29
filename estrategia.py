@@ -20,11 +20,28 @@ ULTIMOS_N = 50  # concursos recentes usados nas estatísticas de quentes/frios
 # Faixas com valor fixo (o prêmio não é dividido entre os ganhadores)
 FAIXAS_FIXAS = {"Lotofácil": {11, 12, 13}}
 
+# Um estilo só para escolher; a receita de cada loteria está em gerar_jogos.
 ESTILOS = {
-    "populares": "Evitar números populares (recomendado)",
-    "aleatorio": "Totalmente aleatório",
+    "recomendado": "Recomendado",
+    "surpresinha": "Surpresinha (tudo ao acaso)",
 }
-# "Priorizar números quentes" foi retirado na v1.1.0: os testes mostram que não tem fundamento
+EXPLICA_ESTILO = {
+    "megasena": "Foge dos números que o público mais aposta (datas de aniversário, sequências). "
+                "A chance é a mesma, mas, se acertar, o prêmio é dividido com menos gente.",
+    "lotofacil": "Escolhe jogos que se completam: juntos eles cobrem mais resultados, e o bolão "
+                 "tem mais chance de levar algum prêmio.",
+    "quina": "Faz as duas coisas: espalha os números entre os jogos, para ter mais chance de "
+             "algum prêmio, e foge dos mais apostados, para dividir com menos gente.",
+}
+EXPLICA_SURPRESINHA = ("Números ao acaso, como a Surpresinha da lotérica. Cada jogo tem a mesma "
+                       "chance de sempre, mas o bolão fica sem as vantagens do Recomendado.")
+# médias medidas com 10 jogos
+COMPARA_ESTILO = {
+    "megasena": "chance de algum prêmio igual (0,4%), mas a quadra paga ~40% a mais e a quina ~50%",
+    "lotofacil": "77% de chance de algum prêmio, contra 67% na Surpresinha",
+    "quina": "27% de chance de algum prêmio, contra 25% na Surpresinha, e o terno "
+             "paga ~15% a mais e a quadra ~25%",
+}
 
 
 # ---------- básicos ----------
@@ -329,11 +346,10 @@ def gerar_bolao(modo, quantidade, resultados, gerados, estilo="populares",
                 espalhar=True, modelo=None, fixos=(), rigor=0.10):
     """Gera jogos novos (nunca sorteados, nunca gerados antes).
 
-    estilo: 'populares' prefere números pouco apostados; 'quentes' prefere os que
-    mais saíram nos últimos concursos; 'aleatorio' não prefere nada.
+    estilo: 'populares' foge dos números populares; 'aleatorio' não prefere nada.
     espalhar: cada jogo novo repete o mínimo possível de números dos anteriores.
     rigor: fração dos candidatos que menos repetem números e que segue para a escolha
-    do menos popular. Maior = foge mais dos populares (Mega da Virada usa 0,35).
+    do menos popular. Maior = foge mais dos populares (ver gerar_jogos).
     """
     cfg = MODOS[modo]
     rng = secrets.SystemRandom()
@@ -347,10 +363,7 @@ def gerar_bolao(modo, quantidade, resultados, gerados, estilo="populares",
     filtrar_seq = estilo == "populares" and cfg["aposta"] <= 6 and not tem_sequencia(fixos)
 
     pesos = None
-    if estilo == "quentes" and resultados:
-        freq = frequencia_recente(resultados, cfg)
-        pesos = {d: 1 + freq[d] ** 2 for d in livres}
-    elif usar_modelo:
+    if usar_modelo:
         # candidatos já puxados para os números pouco apostados
         escala = 4.0 / (max(modelo.pesos.values()) - min(modelo.pesos.values()) or 1)
         topo = max(modelo.pesos.values())
@@ -385,9 +398,6 @@ def gerar_bolao(modo, quantidade, resultados, gerados, estilo="populares",
             cands = [c for c in cands if repet[c] <= corte]
         if usar_modelo:
             cands.sort(key=modelo.divisao)
-        elif estilo == "quentes":
-            freq = frequencia_recente(resultados, cfg)
-            cands.sort(key=lambda c: -sum(freq[d] for d in c))
         else:
             rng.shuffle(cands)
 
@@ -396,6 +406,22 @@ def gerar_bolao(modo, quantidade, resultados, gerados, estilo="populares",
         conjuntos.append(set(c) - set(fixos))
         usados.add(c)
     return escolhidos
+
+
+def gerar_jogos(modo, quantidade, resultados, gerados, estilo="recomendado", modelo=None,
+                fixos=()):
+    """Gera o bolão no estilo escolhido, com a receita que se saiu melhor em cada loteria.
+
+    Lotofácil: cobertura (mais chance de algum prêmio; popularidade quase não pesa).
+    Mega: foge muito dos populares, o que não tira chance de prêmio. Quina: foge menos,
+    porque lá repetir números tira chance. Medições: docs/METODOLOGIA.md, seção 4.
+    """
+    if estilo == "surpresinha":
+        return gerar_bolao(modo, quantidade, resultados, gerados, "aleatorio", False, fixos=fixos)
+    if modo == "lotofacil":
+        return gerar_cobertura(modo, quantidade, resultados, gerados, modelo=modelo, fixos=fixos)
+    return gerar_bolao(modo, quantidade, resultados, gerados, "populares", True, modelo, fixos,
+                       rigor=0.60 if modo == "megasena" else 0.10)
 
 
 def gerar_cobertura(modo, quantidade, resultados, gerados, estilo="populares", modelo=None,

@@ -58,11 +58,11 @@ Método, tabelas e limitações: **[docs/METODOLOGIA.md](docs/METODOLOGIA.md)**.
 
 | | |
 |---|---|
-| **Gerar jogos** | Nunca repetidos; evitar números populares (recomendado) ou totalmente aleatório |
-| **Mega da Virada** | Modo próprio, que foge dos populares com mais rigor (a Virada tem vários ganhadores) |
+| **Gerar jogos** | Nunca repetidos; estilo Recomendado (a melhor receita medida para cada loteria) ou Surpresinha (tudo ao acaso) |
+| **Mega da Virada** | Contas próprias quando o próximo concurso é o da Virada, que costuma ter vários ganhadores |
 | **Quanto volta cada R$ 1** | Valor esperado de cada loteria no próximo concurso, já com imposto, e o prêmio que faria a aposta empatar |
 | **Orçamento** | Simulação de Monte Carlo: quanto o bolão gasta e recebe em um ano, com os prêmios reais |
-| **Espalhar o bolão** | Os jogos repetem o mínimo de números entre si: mais chance de o grupo levar algum prêmio. A Lotofácil escolhe os jogos por cobertura (10 jogos: ~77%, contra ~67% ao acaso) |
+| **Jogos que se completam** | Os jogos do bolão repetem poucos números entre si. A Lotofácil escolhe os jogos por cobertura (10 jogos: ~77%, contra ~67% ao acaso) |
 | **Meus números** | Fixe os números de que gosta (digitando ou num volante na tela); o programa completa o resto |
 | **Carrinho** | Marque os jogos de que gostou, guarde no carrinho e depois registre ou remova |
 | **Conferência automática** | Avisa quando sai o resultado e quanto o bolão ganhou, inclusive em jogos de 7+ números |

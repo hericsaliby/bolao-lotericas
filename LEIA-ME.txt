@@ -23,7 +23,8 @@ https://github.com/hericsaliby/bolao-lotericas/raw/main/download/Gerador-Bolao.z
 
 COMO USAR
 1. Escolha a loteria no botão de cima.
-2. Escolha quantos jogos e o estilo (o recomendado já vem marcado).
+2. Escolha quantos jogos e o estilo: "Recomendado" (já vem marcado) usa a
+   melhor receita de cada loteria; "Surpresinha" é tudo ao acaso.
    Tem números de que gosta? Digite em "Meus números" ou clique em
    "Escolher no volante": eles entram em todos os jogos e o programa
    completa o resto. Cada loteria guarda os seus números.
@@ -44,16 +45,17 @@ O QUE ELE FAZ
 - Foge dos números que o público mais aposta (datas de aniversário,
   sequências). A chance de ganhar é a mesma, mas se ganhar o prêmio
   é dividido com menos gente. Na Mega-Sena a quadra e a quina rendem
-  ~1,3x a 1,4x; na Quina, até ~1,2x; na Lotofácil o efeito é pequeno.
+  ~40% a 50% a mais; na Quina, até ~25%; na Lotofácil o efeito é pequeno.
 - Espalha os jogos do bolão para repetirem o mínimo de números entre si.
   Na Lotofácil, escolhe os jogos que juntos cobrem mais resultados: com 10
   jogos, ~77% de chance de algum prêmio (ao acaso, ~67%).
 - Nunca repete jogo já gerado.
 - Mostra quanto cada R$ 1 apostado volta em média (já com imposto) e, no botão
   "Orçamento", simula quanto o bolão gasta e recebe em um ano.
-- Mega da Virada: marque "Mega da Virada" (marca sozinho quando o próximo
-  concurso da Mega é o de 31/12 ou 01/01). Na Virada
-  saem vários ganhadores, e o programa foge mais dos números populares.
+- Mega da Virada: é reconhecida sozinha quando o próximo concurso da Mega é
+  o de 31/12 ou 01/01. Em novembro e dezembro, antes disso, aparece a opção
+  "Bolão da Mega da Virada". Na Virada saem vários ganhadores, e dividir com
+  menos gente vale ainda mais.
 - Mostra a data e o prêmio do próximo sorteio, os números do último sorteio
   em destaque e a chance real de cada prêmio.
 - Busca tudo no site da Caixa ao abrir e a cada 15 minutos.

@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icone-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bolão">
-<link rel="stylesheet" href="style.css?v=20261229e">
+<link rel="stylesheet" href="style.css?v=20261229g">
 </head>
 <body>
 <header id="topo">
@@ -46,6 +46,7 @@
         </div>
       </div>
       <div id="sugestao"></div>
+      <p id="s-estilo" class="nota"></p>
     </div>
     <div class="cartao">
       <h2>Ou escolha a quantidade</h2>
@@ -57,15 +58,15 @@
           <button type="button" id="mais" aria-label="Mais jogos">+</button>
         </div>
       </div>
-      <div class="linha">
-        <label for="estilo">Estilo</label>
-        <select id="estilo">
-          <option value="populares">Evitar números populares (recomendado)</option>
-          <option value="aleatorio">Totalmente aleatório</option>
-        </select>
+      <div class="linha coluna">
+        <span id="rotulo-estilo">Como escolher os números</span>
+        <div id="estilos" class="estilos" role="group" aria-labelledby="rotulo-estilo">
+          <button type="button" data-estilo="recomendado" class="ativa">Recomendado</button>
+          <button type="button" data-estilo="surpresinha">Surpresinha</button>
+        </div>
+        <div id="explica-estilo" class="explica"></div>
       </div>
-      <label class="marcar"><input type="checkbox" id="espalhar" checked> Espalhar os jogos</label>
-      <label class="marcar virada" id="linha-virada"><input type="checkbox" id="virada"> Mega da Virada</label>
+      <label class="marcar virada" id="linha-virada" hidden><input type="checkbox" id="virada"> Este bolão é para a Mega da Virada</label>
       <div class="linha coluna">
         <label for="fixos">Meus números <small>(opcional: entram em todos os jogos)</small></label>
         <div class="fixos">
@@ -145,6 +146,6 @@
 </dialog>
 
 <div id="toast" hidden></div>
-<script src="app.js?v=20261229e"></script>
+<script src="app.js?v=20261229g"></script>
 </body>
 </html>

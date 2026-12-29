@@ -48,7 +48,7 @@ class TestGeracao(unittest.TestCase):
         for modo, cfg in (("megasena", MEGA), ("lotofacil", LOTOFACIL), ("quina", QUINA)):
             res = resultados_falsos(cfg)
             for estilo in E.ESTILOS:
-                jogos = E.gerar_bolao(modo, 15, res, {}, estilo=estilo)
+                jogos = E.gerar_jogos(modo, 15, res, {}, estilo)
                 self.assertEqual(len(jogos), 15)
                 self.assertEqual(len(set(jogos)), 15, "jogo repetido")
                 sorteados = {tuple(d) for d in res.values()}
@@ -91,6 +91,15 @@ class TestGeracao(unittest.TestCase):
         livres = E.gerar_cobertura("lotofacil", 8, {}, {}, sorteios=2000, candidatos=60)
         av = E.avaliar_bolao(livres, cfg)
         self.assertGreater(av["chance"], av["chance_acaso"] + 0.03)
+
+    def test_estilos_respeitam_os_numeros_fixos(self):
+        for modo, cfg in (("megasena", MEGA), ("lotofacil", LOTOFACIL), ("quina", QUINA)):
+            self.assertIn(modo, E.EXPLICA_ESTILO)
+            self.assertIn(modo, E.COMPARA_ESTILO)
+            for estilo in E.ESTILOS:
+                jogos = E.gerar_jogos(modo, 5, resultados_falsos(cfg), {}, estilo, fixos=[3, 9])
+                self.assertEqual(len(jogos), 5)
+                self.assertTrue(all({3, 9} <= set(j) for j in jogos))
 
     def test_ler_fixos(self):
         self.assertEqual(E.ler_fixos("07 13, 22", MEGA), [7, 13, 22])
